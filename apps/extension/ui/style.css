@@ -1,0 +1,1827 @@
+/* =============================================================================
+   AgentTabset Side Panel.
+   Visual language: docs/design/DESIGN.md (Apple-design-analysis, alpha).
+
+   The panel is a miniature of the documented page: a black global nav, a frosted
+   parchment sub-nav of configurator chips, then utility cards resting on the
+   parchment page canvas. There is one accent (Action Blue) and no decorative
+   chrome: emphasis comes from alternating surfaces, never from a second hue or a
+   shadow. The single documented drop-shadow belongs to product photography, which
+   this panel has none of, so no rule here sets one.
+
+   Panel-scale adaptation: the side panel is always the spec's "small phone" case
+   (320-440px), so display type uses the small-phone step and the section rhythm is
+   tightened from 80px to 24-48px. Nothing else in the type ladder is rescaled.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light;
+
+  /* colors */
+  --color-primary: #0066cc;
+  --color-primary-focus: #0071e3;
+  --color-primary-on-dark: #2997ff;
+  --color-ink: #1d1d1f;
+  --color-body: #1d1d1f;
+  --color-body-on-dark: #ffffff;
+  --color-body-muted: #cccccc;
+  --color-ink-muted-80: #333333;
+  --color-ink-muted-48: #7a7a7a;
+  --color-divider-soft: #f0f0f0;
+  --color-hairline: #e0e0e0;
+  --color-canvas: #ffffff;
+  --color-canvas-parchment: #f5f5f7;
+  --color-surface-pearl: #fafafc;
+  --color-surface-tile-1: #272729;
+  --color-surface-tile-2: #2a2a2c;
+  --color-surface-tile-3: #252527;
+  --color-surface-black: #000000;
+  --color-on-primary: #ffffff;
+  --color-on-dark: #ffffff;
+  /* Fixed ink for the black nav bar, which stays black in both colour schemes. */
+  --color-ink-fixed: #1d1d1f;
+
+  /* typography.
+     DESIGN.md names SF Pro (display/text) and suggests Inter off-system, but both
+     resolve differently per platform — SF Pro on macOS, Segoe UI on Windows, an
+     arbitrary default on Linux — and a webfont cannot be fetched under this CSP.
+     The panel therefore uses one universal web-safe family that every desktop
+     platform resolves to the same design: Arial, with Helvetica Neue/Helvetica
+     accepted only where Arial is absent, and Liberation Sans (metric-compatible
+     with Arial) on Linux. One family means no display/text split; weight 600
+     renders as Arial Bold because the family ships 400/700 only. */
+  --font-ui: Arial, 'Helvetica Neue', Helvetica, sans-serif;
+  --font-mono: 'Courier New', Courier, monospace;
+  --type-display: 22px;
+  --type-headline: 21px;
+  --type-body: 17px;
+  --type-caption: 14px;
+  --type-chip: 12px;
+  --type-fine-print: 12px;
+  /* The settings page is a full browser tab, so it uses the unscaled display step
+     (display-lg) instead of the panel's small-phone one. */
+  --type-page-title: 40px;
+  --type-page-lead: 21px;
+
+  /* rounded */
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+
+  /* spacing */
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 17px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+
+  /* semantic aliases used by the components below */
+  --gutter: 12px;
+  --chrome-height: 124px;
+  --surface-page: var(--color-canvas-parchment);
+  --surface-card: var(--color-canvas);
+  --surface-nested: var(--color-surface-pearl);
+  --surface-field: var(--color-canvas);
+  --surface-notice: var(--color-ink);
+  --surface-code: var(--color-surface-pearl);
+  --line-hairline: var(--color-hairline);
+  --line-field: rgba(0, 0, 0, 0.08);
+  /* A data URI cannot interpolate a custom property, so the chevron carries the
+     fixed ink of its own colour scheme: #1d1d1f here, #ffffff under the dark block. */
+  --chevron-field: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%231d1d1f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --text-primary: var(--color-ink);
+  --text-secondary: var(--color-ink-muted-80);
+  --text-tertiary: var(--color-ink-muted-48);
+  --accent-action: var(--color-primary);
+  --accent-text: var(--color-primary);
+  --accent-ring: var(--color-primary-focus);
+  --notice-text: var(--color-body-on-dark);
+  --notice-muted: var(--color-body-muted);
+  --notice-accent: var(--color-primary-on-dark);
+}
+
+/* DESIGN.md documents no dark utility-card counterparts, so the documented dark
+   tile stack supplies them: tile-3 becomes the page, tile-2 the card, tile-1 the
+   nested surface. Inline accent text moves to Sky Link Blue because Action Blue
+   disappears on a dark surface, while filled buttons keep Action Blue exactly as
+   the spec notes for the dark product tile. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #2a2a2c;
+  --color-canvas-parchment: #252527;
+  --color-surface-pearl: #272729;
+  --color-ink: #ffffff;
+  --color-ink-muted-80: #cccccc;
+  --color-ink-muted-48: #cccccc;
+  --color-hairline: rgba(255, 255, 255, 0.12);
+  --color-divider-soft: rgba(255, 255, 255, 0.08);
+  --color-primary-focus: #2997ff;
+  --surface-field: var(--color-surface-black);
+  --line-field: transparent;
+  --chevron-field: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --surface-notice: var(--color-surface-black);
+  --accent-text: var(--color-primary-on-dark);
+  --accent-ring: var(--color-primary-on-dark);
+}
+
+/* Large phone and up: the spec's next hero step and a wider gutter. */
+@media (min-width: 420px) {
+  :root {
+    --type-display: 28px;
+    --type-chip: 14px;
+    --gutter: 17px;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: 1.47;
+  letter-spacing: -0.374px;
+  color: var(--text-primary);
+  background: var(--surface-page);
+}
+
+main {
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+li,
+summary,
+small {
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-family: var(--font-ui);
+  font-size: var(--type-display);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.374px;
+  margin: var(--space-lg) 0 var(--space-sm);
+}
+
+h3 {
+  font-family: var(--font-ui);
+  font-size: var(--type-headline);
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: 0.231px;
+  margin: var(--space-xs) 0;
+}
+
+h4 {
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.374px;
+  margin: var(--space-xs) 0;
+}
+
+p {
+  margin: var(--space-xs) 0;
+}
+
+small {
+  display: block;
+  margin: var(--space-xs) 0;
+  font-size: var(--type-caption);
+  font-weight: 400;
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+  color: var(--text-secondary);
+}
+
+li {
+  margin: var(--space-xs) 0;
+}
+
+/* ---------------------------------------------------------------- navigation */
+
+/* Two-row nav: the black global bar plus the frosted parchment sub-nav, pinned
+   together so the workspace never loses its controls while scrolling. */
+.panel-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+
+.global-nav {
+  background: var(--color-surface-black);
+  color: var(--color-on-dark);
+  padding: var(--space-xs) var(--gutter);
+}
+
+.global-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.global-nav-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+/* Gateway state is a single status dot with an accessible, visually hidden label. */
+.gateway-status {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  line-height: 1;
+}
+
+.gateway-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-on-dark);
+  opacity: 0.9;
+}
+
+.gateway-status[data-state='connecting'] .gateway-dot {
+  background: transparent;
+  border: 1px solid var(--color-on-dark);
+  opacity: 0.6;
+}
+
+.gateway-status[data-state='unpaired'] .gateway-dot,
+.gateway-status[data-state='disconnected'] .gateway-dot,
+.gateway-status[data-state='error'] .gateway-dot {
+  background: transparent;
+  border: 1px solid var(--color-on-dark);
+  opacity: 0.45;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.global-nav h1 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  color: var(--color-on-dark);
+}
+
+/* button-dark-utility */
+.global-nav button {
+  min-height: 32px;
+  margin: 0;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-ink-fixed);
+  color: var(--color-on-dark);
+  font-size: var(--type-caption);
+  font-weight: 400;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+}
+
+.global-nav button.nav-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+.global-nav button[aria-expanded='true'] {
+  background: var(--color-surface-tile-2);
+}
+
+.global-nav [role='status'] {
+  margin: var(--space-xxs) 0 0;
+  font-size: var(--type-fine-print);
+  line-height: 1.3;
+  letter-spacing: -0.12px;
+  color: var(--color-body-muted);
+}
+
+.global-nav .gateway-status {
+  margin: 0;
+}
+
+/* sub-nav-frosted */
+nav[role='tablist'] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-xxs);
+  padding: var(--space-xs) var(--gutter);
+  background: color-mix(in srgb, var(--surface-page) 80%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+/* configurator-option-chip */
+nav[role='tablist'] button {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 8px 6px;
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-chip);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.12px;
+}
+
+/* configurator-option-chip-selected */
+nav[role='tablist'] button[aria-selected='true'] {
+  padding: 7px 5px;
+  border: 2px solid var(--accent-ring);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------- buttons */
+
+/* button-pearl-capsule: the default for the dense in-card action rows. */
+button {
+  display: inline-block;
+  max-width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 3px solid var(--color-divider-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-nested);
+  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: var(--type-caption);
+  font-weight: 400;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  text-align: center;
+  cursor: pointer;
+  /* Only the documented press micro-interaction animates. Colour transitions would
+     make a scheme change animate surfaces that must switch instantly. */
+  transition: transform 100ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+button:disabled {
+  color: var(--text-tertiary);
+  background: transparent;
+  border-color: var(--color-divider-soft);
+  cursor: not-allowed;
+}
+
+/* button-secondary-pill: a section-level action that should read as "click me". */
+button.ghost {
+  min-height: 36px;
+  padding: 9px 16px;
+  border: 1px solid var(--accent-text);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent-text);
+}
+
+/* button-primary: the single filled accent, reserved for the committing action. */
+button.primary {
+  min-height: 44px;
+  padding: 11px 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-action);
+  color: var(--color-on-primary);
+  font-size: var(--type-body);
+  line-height: 1.47;
+}
+
+button.primary:disabled {
+  background: var(--color-divider-soft);
+  color: var(--text-tertiary);
+}
+
+/* button-dark-utility: consequential or destructive card actions. */
+button.ink {
+  min-height: 32px;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--text-primary);
+  color: var(--surface-card);
+  font-size: var(--type-caption);
+  line-height: 1.29;
+}
+
+button.ink:disabled {
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+/* A three-second object-bound confirmation is the last defence before a
+   destructive commit, so the armed state is the filled accent regardless of the
+   button's resting tone. */
+button[data-armed='true'] {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--accent-action);
+  color: var(--color-on-primary);
+  font-size: var(--type-body);
+}
+
+button + button {
+  margin-left: var(--space-xs);
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0;
+}
+
+nav[role='tablist'] button + button,
+.action-row button + button,
+.task-actions button + button,
+.task-danger-actions button + button,
+.task-tabs button + button,
+.tool-filters button + button {
+  margin-left: 0;
+}
+
+/* ------------------------------------------------------- surfaces and cards */
+
+/* Each panel surface is the parchment page canvas. Records on it are white utility
+   cards and their labels are plain text: the color change between the page and a
+   card is the divider, so no extra chrome is introduced. */
+.panel-surface,
+[role='tabpanel'] {
+  padding: var(--space-md) var(--gutter) var(--space-xxl);
+}
+
+.panel-surface > h2:first-child {
+  margin-top: var(--space-xxs);
+}
+
+.panel-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-xxs) 0 var(--space-sm);
+}
+
+.panel-title-row h2 {
+  margin: 0;
+}
+
+.panel-connection-label {
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.panel-surface > section[aria-label],
+[role='tabpanel'] > section[aria-label] {
+  margin: 0 0 var(--space-md);
+}
+
+/* store-utility-card */
+article {
+  margin: var(--space-sm) 0;
+  padding: var(--space-md);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-lg);
+}
+
+article h3 {
+  font-size: var(--type-body);
+  line-height: 1.24;
+  letter-spacing: -0.374px;
+}
+
+.empty-card {
+  margin: var(--space-sm) 0;
+  padding: var(--space-md);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-lg);
+}
+
+.empty-copy {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1.43;
+}
+
+.empty-card .action-row {
+  margin: var(--space-sm) 0 0;
+}
+
+/* Settings groups a long form into pearl tiles resting on the white sheet. */
+.settings-body > section[aria-label] {
+  margin: var(--space-lg) 0;
+  padding: var(--space-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-lg);
+  scroll-margin-top: 64px;
+}
+
+.settings-body > section[aria-label] h2 {
+  margin-top: 0;
+}
+
+.settings-body > section[aria-label] article {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface-nested);
+  border-radius: var(--radius-md);
+}
+
+details {
+  min-width: 0;
+}
+
+summary {
+  padding: var(--space-xs) 0;
+  color: var(--text-primary);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  cursor: pointer;
+}
+
+article > details > summary {
+  font-weight: 600;
+}
+
+pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: var(--space-xs) 0;
+  padding: var(--space-sm);
+  background: var(--surface-code);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-fine-print);
+  line-height: 1.3;
+  letter-spacing: -0.12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Task cards lead with the human goal, not internal identifiers. */
+.task-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+/* A status is a label, not an action: no border, fill or press state. */
+.task-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+  text-transform: uppercase;
+}
+
+.task-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-divider-soft);
+}
+
+.task-status.working::before {
+  background: var(--text-primary);
+}
+
+.task-status.idle::before {
+  background: transparent;
+  border: 1px solid var(--text-secondary);
+}
+
+.task-status.paused::before,
+.task-status.waiting::before {
+  background: transparent;
+  border: 1px solid var(--text-secondary);
+}
+
+.task-status.failed::before {
+  background: var(--text-primary);
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.task-last-activity {
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0;
+}
+
+.task-notice {
+  margin-block: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-nested);
+}
+
+.task-notice p {
+  margin-block: var(--space-xxs);
+}
+
+.confirmation-description {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+}
+
+.link-button.task-activity-link {
+  margin-inline-start: var(--space-sm);
+}
+
+.discovery-summary {
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+/* Destructive cleanup is separated from lifecycle actions: dark utility rect at
+   rest, object-bound accent confirmation when armed. */
+.task-danger {
+  margin: var(--space-sm) 0 var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line-hairline);
+}
+
+.task-danger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xxs);
+}
+
+.task-danger small {
+  display: block;
+  color: var(--text-secondary);
+}
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-height: 0;
+  margin: var(--space-xs) 0;
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--accent-text);
+  font-size: var(--type-caption);
+  font-weight: 600;
+}
+
+.link-button[aria-expanded]::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.link-button[aria-expanded='true']::after {
+  transform: rotate(45deg);
+  margin-top: -2px;
+}
+
+.task-tabs {
+  display: flex;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+
+.task-tabs button {
+  width: auto;
+  flex: 0 1 auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  background: transparent;
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  font-weight: 600;
+}
+
+.task-tabs button[aria-selected='true'] {
+  background: var(--surface-nested);
+  border-color: var(--accent-ring);
+  color: var(--text-primary);
+}
+
+.task-heading[tabindex],
+.task-heading-compact {
+  cursor: pointer;
+}
+
+.task-expand {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1;
+}
+
+.task-summary-time {
+  margin-left: auto;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  font-weight: 400;
+}
+
+.task-heading h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.agent-glyph {
+  display: block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.task-detail-meta {
+  margin: 0 0 var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.task-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: var(--space-xs) 0;
+  padding: 0;
+}
+
+.task-pages > li {
+  margin: 0;
+  padding: var(--space-sm);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.task-page-title {
+  color: var(--text-primary);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.task-page-tools {
+  margin: var(--space-xxs) 0;
+  padding-left: var(--space-md);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.review-box,
+.adapter-import-box {
+  margin: var(--space-sm) 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.adapter-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+}
+
+.adapter-toolbar .task-tabs {
+  margin: 0;
+}
+
+.adapter-toolbar .task-tabs button[aria-pressed='true'] {
+  background: var(--surface-nested);
+  border-color: var(--accent-ring);
+  color: var(--text-primary);
+}
+
+.adapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+}
+
+.adapter-list > article.adapter-row {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.adapter-row[data-enabled='false'] h3 {
+  color: var(--text-secondary);
+}
+
+.adapter-meta-line {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.adapter-state-on {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.adapter-state-off {
+  color: var(--text-tertiary);
+}
+
+.adapter-integrity-failed {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-notice);
+  color: var(--notice-text);
+  font-weight: 600;
+}
+
+.adapter-row-actions {
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.adapter-review {
+  overflow-wrap: anywhere;
+}
+
+.adapter-details {
+  margin-top: var(--space-xs);
+  padding-top: var(--space-xxs);
+  border-top: 1px solid var(--line-hairline);
+}
+
+.adapter-details > summary {
+  padding: 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  font-weight: 600;
+}
+
+.adapter-details-body {
+  padding-top: var(--space-xxs);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.adapter-details-body p {
+  margin: var(--space-xxs) 0;
+}
+
+.adapter-details-body small {
+  display: block;
+  margin: var(--space-xxs) 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.adapter-tool-list {
+  margin: var(--space-xs) 0;
+  padding-left: var(--space-md);
+}
+
+.notice-inline {
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.task-plan {
+  margin: var(--space-xs) 0;
+  padding-left: var(--space-md);
+}
+
+.task-action-needed {
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------- badges */
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  background: var(--surface-card);
+  border: 3px solid var(--color-divider-soft);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+}
+
+/* Risk and source badges are filters, so they must look pressable. */
+button.badge {
+  min-height: 0;
+  padding: 4px 10px;
+  font-family: var(--font-ui);
+  font-size: var(--type-caption);
+  line-height: 1.29;
+  cursor: pointer;
+}
+
+button.badge[aria-pressed='true'] {
+  padding: 5px 11px;
+  border: 2px solid var(--accent-ring);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* -------------------------------------------------------------- forms */
+
+label {
+  display: block;
+  margin: var(--space-xs) 0;
+  overflow-wrap: anywhere;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='file']),
+select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 12px 20px;
+  background: var(--surface-field);
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-caption);
+  line-height: 1.43;
+  letter-spacing: -0.224px;
+}
+
+input[type='search'] {
+  width: 100%;
+}
+
+/* The closed select is the last visibly platform-specific surface (macOS draws a
+   rounded popup, Windows a square one). Its shape and chevron come from tokens so
+   the panel looks identical everywhere; the option list itself stays native, and
+   the element keeps its native keyboard and screen-reader behaviour. */
+select {
+  appearance: none;
+  padding-right: 44px;
+  background-image: var(--chevron-field);
+  background-repeat: no-repeat;
+  background-position: right 18px center;
+  background-size: 12px;
+}
+
+input[type='file'] {
+  max-width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent-action);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+a:focus-visible,
+[role='tab']:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+  margin: var(--space-sm) 0;
+}
+
+.checkbox-group .checkbox-row {
+  margin: 0;
+}
+
+.checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+  cursor: pointer;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.checkbox-row input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------ notices */
+
+/* Exactly one emphasis device is available besides a surface alternation: the
+   inverse tile. Errors and verified runtime issues use it, so no second hue is
+   ever introduced. The three variables are rebindable so a record nested inside
+   a notice can return to the card palette instead of inheriting white-on-white
+   text. */
+[role='alert'],
+.runtime-issues {
+  --notice-ink: var(--notice-text);
+  --notice-sub: var(--notice-muted);
+  --notice-line: var(--notice-accent);
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  background: var(--surface-notice);
+  border: 0;
+  border-radius: var(--radius-lg);
+  color: var(--notice-ink);
+}
+
+[role='alert'] p,
+.runtime-issues p {
+  color: var(--notice-ink);
+}
+
+.panel-surface > .runtime-issues {
+  margin-block: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-sm);
+}
+
+[role='alert'] small,
+.runtime-issues small,
+[role='alert'] summary,
+.runtime-issues summary {
+  color: var(--notice-sub);
+}
+
+[role='alert'] strong,
+.runtime-issues strong {
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  font-weight: 600;
+  letter-spacing: -0.374px;
+}
+
+/* A nested record inside a notice always keeps the card palette. */
+[role='alert'] article,
+.runtime-issues article {
+  --notice-ink: var(--color-ink);
+  --notice-sub: var(--color-ink-muted-80);
+  --notice-line: var(--accent-text);
+  color: var(--notice-ink);
+}
+
+/* An error inside a record keeps the inverse-tile emphasis but steps down one
+   radius and one padding step, so it reads as part of the card it belongs to. */
+article [role='alert'],
+li [role='alert'] {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+}
+
+/* An armed confirmation keeps the filled accent even inside a notice, because it
+   is the last step before a consequential commit. */
+[role='alert'] button:not([data-armed='true']),
+.runtime-issues button:not([data-armed='true']) {
+  border: 1px solid var(--notice-line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--notice-line);
+}
+
+main > [role='alert'],
+main > .runtime-issues {
+  margin-right: var(--gutter);
+  margin-left: var(--gutter);
+}
+
+/* ------------------------------------------------------------ panel details */
+
+/* The settings page is its own document in a browser tab, so it uses the spec's
+   ~980px text-heavy container rather than the panel's 320-440px width, and the
+   display step is the unscaled one. */
+.settings-page {
+  padding-bottom: var(--space-xxl);
+}
+
+.settings-layout {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-lg);
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-xl);
+}
+
+.settings-page .global-nav-row {
+  max-width: 1092px;
+  margin: auto;
+}
+
+.settings-sidebar {
+  position: sticky;
+  top: var(--space-lg);
+  min-width: 0;
+}
+
+.settings-sidebar h1,
+.review-sheet h1 {
+  font-size: 28px;
+  margin: 0 0 var(--space-md);
+  letter-spacing: -0.374px;
+}
+
+.settings-summary {
+  display: grid;
+  gap: var(--space-xxs);
+}
+
+.settings-stat {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-sm);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.settings-stat[aria-current='page'] {
+  background: var(--surface-card);
+  color: var(--accent-text);
+}
+
+.settings-stat-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-stat[aria-current='page'] .settings-stat-label {
+  color: var(--accent-text);
+}
+
+.settings-stat-value {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+.settings-body,
+.settings-body .settings-card-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-body > section[aria-label] {
+  margin: 0;
+}
+
+.settings-body > section > details,
+.site-add {
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--line-hairline);
+}
+
+.settings-body > section article[aria-label='Site grant'],
+.settings-body .adapter-list > article.adapter-row {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line-hairline);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-sm) 0;
+}
+
+.settings-body article[aria-label='Site grant'] .action-row {
+  margin: 0;
+}
+
+.review-sheet {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: var(--space-sm) var(--space-md);
+  overflow-wrap: anywhere;
+}
+
+.review-sheet h1 {
+  margin: 0 0 var(--space-xs);
+  font-size: 24px;
+}
+
+.review-sheet .review-result {
+  margin-top: var(--space-xl);
+  padding: var(--space-lg);
+  text-align: center;
+  background: var(--surface-card);
+  border-radius: var(--radius-lg);
+}
+.review-sheet .review-result h1::before {
+  content: '✓';
+  display: block;
+  color: var(--accent-text);
+  margin-bottom: var(--space-xs);
+}
+
+.review-sheet .adapter-review {
+  background: var(--surface-card);
+  margin: var(--space-xs) 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.review-sheet .adapter-review p,
+.review-sheet .adapter-review h3,
+.review-sheet .adapter-review small {
+  margin: var(--space-xxs) 0;
+}
+
+.review-sheet .adapter-review summary {
+  padding: var(--space-xxs) 0;
+}
+
+.review-sheet .checkbox-group {
+  margin: var(--space-xs) 0;
+}
+
+.review-sheet .adapter-review > .action-row:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface-card);
+  border-top: 1px solid var(--line-hairline);
+  padding: var(--space-xs) 0 0;
+  margin: var(--space-xs) 0 0;
+}
+
+.settings-pages {
+  justify-content: flex-end;
+}
+.settings-pages small {
+  margin-right: auto;
+}
+.settings-body article[aria-label='Site grant'] .settings-card-info {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+.settings-body article[aria-label='Site grant'] .settings-card-info p {
+  font-weight: 600;
+}
+.settings-body article[aria-label='Site grant'] .settings-card-info small {
+  color: var(--text-secondary);
+}
+.settings-body .adapter-details {
+  margin: 0;
+  border: 0;
+}
+.review-sheet .adapter-review h3 {
+  font-size: var(--type-caption);
+}
+.review-sheet .adapter-review details {
+  padding: var(--space-xxs) 0;
+}
+.review-sheet .adapter-review details small {
+  display: block;
+}
+.review-sheet .adapter-review h1 {
+  margin: var(--space-xxs) 0 var(--space-sm);
+  font-size: var(--type-display);
+}
+.review-sheet .adapter-review h1 span {
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+.review-access {
+  background: var(--surface-page);
+  border-radius: var(--radius-md);
+  padding: var(--space-xs) var(--space-sm);
+  margin: var(--space-xs) 0;
+}
+.review-sheet .adapter-review p {
+  font-size: var(--type-caption);
+}
+.review-sheet .adapter-review details[open] {
+  max-height: 220px;
+  overflow: auto;
+}
+.review-sheet .adapter-review .checkbox-row {
+  margin: var(--space-xs) 0;
+}
+
+.settings-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.settings-card-info {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.settings-card-info h3,
+.settings-card-info p,
+.settings-card-info small {
+  margin-top: var(--space-xxs);
+  margin-bottom: var(--space-xxs);
+}
+
+.fingerprint-chip {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.settings-status-line {
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+@media (max-width: 760px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-md) var(--gutter);
+    gap: var(--space-md);
+  }
+
+  .settings-sidebar {
+    position: static;
+  }
+  .settings-summary {
+    grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  }
+  .settings-stat {
+    padding: var(--space-xs);
+  }
+  .settings-stat-value {
+    display: none;
+  }
+  .settings-body > section[aria-label] {
+    padding: var(--space-md);
+  }
+}
+
+.global-nav-brand {
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  letter-spacing: -0.224px;
+}
+
+/* The nav bar is already the inverse surface, so an error inside it is a muted note
+   instead of a second notice tile. */
+.global-nav [role='alert'] {
+  margin: 0 var(--space-xs) 0 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  color: var(--color-body-muted);
+  font-size: var(--type-fine-print);
+}
+
+.action-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.action-feedback p {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: var(--type-caption);
+}
+
+.action-feedback [role='alert'] {
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+}
+
+article[id^='task-'] {
+  scroll-margin-top: var(--chrome-height);
+}
+
+/* Tools tree: a task heading with its tab groups nested beneath. */
+.tool-tab-group {
+  margin: var(--space-sm) 0 var(--space-sm) var(--space-sm);
+  padding-left: var(--space-sm);
+  border-left: 2px solid var(--line-hairline);
+}
+
+.tool-tab-focused {
+  border-left-color: var(--accent-text);
+}
+
+section[aria-label^='Tools for '] > button {
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-xs) 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.374px;
+  text-align: left;
+}
+
+section[aria-label^='Site access'] {
+  margin: var(--space-xs) 0;
+  padding: var(--space-sm);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.tool-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0;
+}
+
+.task-next-step,
+.task-browser-progress {
+  overflow-wrap: anywhere;
+}
+
+.task-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: var(--space-xs) 0 var(--space-sm);
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--line-hairline);
+}
+
+.task-step {
+  position: relative;
+  margin: 0;
+  font-size: var(--type-caption);
+  line-height: 1.43;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.task-step::before {
+  content: '';
+  position: absolute;
+  left: -15px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+
+.task-step-muted {
+  color: var(--text-secondary);
+}
+
+.task-step-site,
+.task-step-meta {
+  color: var(--text-secondary);
+}
+
+.task-step code {
+  font-family: var(--font-mono);
+  font-size: var(--type-fine-print);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.task-step-tag,
+.tree-page-tag {
+  display: inline-block;
+  padding: 0 6px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  font-weight: 600;
+  line-height: 1.45;
+  vertical-align: baseline;
+}
+
+.task-step-args {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--type-fine-print);
+}
+
+.debug-overview {
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+
+.debug-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: var(--space-xs);
+}
+
+.debug-stat {
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.debug-stat-label {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  line-height: 1.25;
+}
+
+.debug-stat-value {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.debug-stat-sub {
+  margin: 2px 0 0;
+  font-size: var(--type-fine-print);
+  line-height: 1.25;
+}
+
+.debug-meta {
+  margin: 2px 0;
+  font-family: var(--font-mono);
+  font-size: var(--type-fine-print);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.activity-group {
+  margin: var(--space-sm) 0;
+}
+
+.activity-group-title {
+  margin: 0 0 var(--space-xs);
+  font-size: var(--type-caption);
+  color: var(--text-secondary);
+}
+
+.activity-tree {
+  list-style: none;
+  margin: var(--space-xs) 0;
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--line-hairline);
+}
+
+.activity-tree-children {
+  margin: 4px 0 2px 4px;
+  padding-left: 12px;
+}
+
+.tree-node {
+  position: relative;
+  margin: 6px 0;
+  padding-left: 4px;
+  font-size: var(--type-caption);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.tree-node::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 9px;
+  width: 10px;
+  border-top: 1px solid var(--line-hairline);
+}
+
+.tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.tree-branch-label {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tree-tool-name {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tree-status {
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  font-size: var(--type-fine-print);
+  font-weight: 600;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  color: var(--text-secondary);
+}
+
+.tree-status-completed {
+  color: var(--text-primary);
+}
+
+.tree-status-failed {
+  background: var(--surface-notice);
+  border-color: transparent;
+  color: var(--notice-text);
+}
+
+.tree-meta,
+.tree-muted {
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+}
+
+.tree-time {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--type-fine-print);
+  letter-spacing: -0.12px;
+}
+
+.tree-args {
+  list-style: none;
+  margin: 4px 0 2px;
+  padding: 4px 8px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--type-fine-print);
+  line-height: 1.35;
+}
+
+.tree-args li {
+  margin: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.tree-arg-key {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.tree-arg-sep {
+  color: var(--text-tertiary);
+}
+
+.tree-arg-value {
+  color: var(--text-primary);
+}
+
+.tree-error {
+  margin: 3px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

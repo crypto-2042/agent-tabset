@@ -1,0 +1,11 @@
+--- a/dist/core/generate-wxt-dir.mjs
++++ b/dist/core/generate-wxt-dir.mjs
+@@ -100,7 +100,7 @@
+     escapeLt?: boolean
+   }
+ 
+-  export interface WxtI18n extends I18n.Static {
++  export interface WxtI18n {
+ {{ overrides }}
+   }
+ }

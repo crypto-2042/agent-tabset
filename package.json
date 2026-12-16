@@ -1,0 +1,42 @@
+{
+  "name": "agent-tabset",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "prettier": {
+    "singleQuote": true
+  },
+  "engines": {
+    "node": ">=24 <26"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "build:extension:dev-market": "node scripts/build-dev-market.ts",
+    "typecheck": "pnpm prepare:shared && pnpm -r typecheck && tsc --noEmit && tsc -p fixtures/native-webmcp/tsconfig.json --noEmit",
+    "lint": "pnpm prepare:shared && pnpm --filter @agent-tabset/extension exec wxt prepare && eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm prepare:shared && pnpm --filter @agent-tabset/gateway build && vitest run",
+    "test:live": "AGENT_TABSET_LIVE=1 pnpm test:e2e live-sites.test.ts",
+    "test:e2e": "pnpm browser:install && pnpm prepare:shared && pnpm --filter @agent-tabset/gateway build && pnpm build:fixture && playwright test",
+    "prepare:shared": "pnpm --filter './packages/*' build",
+    "browser:install": "node scripts/install-browser.ts",
+    "build:plugin": "pnpm prepare:shared && pnpm --filter @agent-tabset/gateway build && node scripts/build-plugin.ts",
+    "verify:plugin": "node scripts/verify-plugin.ts",
+    "build:fixture": "tsc -p fixtures/native-webmcp/tsconfig.json",
+    "adapter:check": "pnpm prepare:shared && node scripts/check-adapter.ts",
+    "adapter:pack": "pnpm prepare:shared && node scripts/pack-adapter.ts",
+    "fixture": "pnpm build:fixture && node scripts/serve-fixture.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.13.4",
+    "eslint": "10.10.0",
+    "prettier": "3.9.6",
+    "rolldown": "1.2.19",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.70.0",
+    "vitest": "4.1.12"
+  }
+}

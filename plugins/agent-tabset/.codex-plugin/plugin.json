@@ -1,0 +1,8 @@
+{
+  "name": "agent-tabset",
+  "version": "0.1.0",
+  "description": "Use task-owned Chrome tabs with native WebMCP and installed adapters.",
+  "mcpServers": "./codex-mcp.json",
+  "skills": "./skills/",
+  "requires_local_executor": true
+}

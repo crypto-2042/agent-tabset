@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+# No dependency lifecycle scripts are authorized by the foundation.
+onlyBuiltDependencies: []
+
+patchedDependencies:
+  wxt@0.21.4: patches/wxt@0.21.4.patch
+
+# Security fixes outside the versions resolved by WXT and lint tooling.
+overrides:
+  vite@8.3.0: 8.3.3
+  minimatch@10.2.6: 11.0.10

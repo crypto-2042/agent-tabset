@@ -1,0 +1,20 @@
+{
+  "name": "@agent-tabset/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "typecheck": "wxt prepare && tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-tabset/domain": "workspace:*",
+    "@agent-tabset/protocol": "workspace:*",
+    "preact": "10.29.8"
+  },
+  "devDependencies": {
+    "rollup": "4.63.1",
+    "wxt": "0.21.4"
+  }
+}

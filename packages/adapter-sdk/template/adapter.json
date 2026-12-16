@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 3,
+  "id": "heading-reader",
+  "name": "Heading reader",
+  "version": "1.0.0",
+  "origin": "http://127.0.0.1:8787",
+  "entry": "index.js",
+  "tools": [
+    {
+      "name": "read_heading",
+      "title": "Read heading",
+      "description": "Read the first heading of the current page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["heading"]
+      },
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "pathMatches": "/plain"
+    }
+  ],
+  "capabilities": {
+    "domRead": true,
+    "domWrite": false,
+    "storage": false,
+    "openTabs": false,
+    "network": []
+  }
+}

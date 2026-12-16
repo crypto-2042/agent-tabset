@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 3,
+  "id": "github-repository",
+  "name": "GitHub repository",
+  "version": "2.0.0",
+  "origin": "https://github.com",
+  "entry": "index.js",
+  "tools": [
+    {
+      "name": "read_repository",
+      "pathMatches": "/:owner/:repo",
+      "title": "Read Repository",
+      "description": "Read repository name and description from GitHub HTML.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "repository_api",
+      "pathMatches": "/:owner/:repo",
+      "title": "Repository Api",
+      "description": "Read the public branches summary using GitHub’s same-origin JSON endpoint.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "show_branches",
+      "pathMatches": "/:owner/:repo",
+      "title": "Show Branches",
+      "description": "Click the branch picker to show the available branches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "untrustedContentHint": true
+      }
+    },
+    {
+      "name": "open_issues_tab",
+      "pathMatches": "/:owner/:repo",
+      "title": "Open Issues Tab",
+      "description": "Click the repository Issues link in a new tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "untrustedContentHint": true
+      }
+    }
+  ],
+  "capabilities": {
+    "domRead": true,
+    "domWrite": true,
+    "storage": false,
+    "openTabs": true,
+    "network": ["https://github.com"]
+  }
+}

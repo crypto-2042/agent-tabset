@@ -1,0 +1,15 @@
+pnpm-lock.yaml
+node_modules/
+dist/
+.wxt/
+.output/
+coverage/
+playwright-report/
+test-results/
+# Generated marketplace and plugin files
+.agents/plugins/marketplace.json
+.claude-plugin/marketplace.json
+.codebuddy-plugin/marketplace.json
+plugins/agent-tabset/runtime/
+plugins/agent-tabset/*.json
+plugins/agent-tabset/.*-plugin/

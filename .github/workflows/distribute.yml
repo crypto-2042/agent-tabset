@@ -1,0 +1,35 @@
+name: Distribute AgentTabset
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribute-main
+  cancel-in-progress: true
+
+jobs:
+  distribute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node scripts/build-plugin.ts
+      - name: Check committed plugin files
+        run: |
+          git status --short -- .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset
+          test -z "$(git status --porcelain -- .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset)"
+      - run: pnpm verify:plugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-tabset-chrome
+          path: apps/extension/.output/chrome-mv3-dev-market/
+          if-no-files-found: error

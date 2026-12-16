@@ -1,0 +1,507 @@
+body {
+  width: 360px;
+  margin: 0;
+  background: var(--surface-page);
+}
+
+.popup {
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+.popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--line-hairline);
+}
+
+.popup-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.popup-header h1 {
+  margin: 0;
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.374px;
+}
+
+.popup-connection-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+
+.popup-connection-dot[data-state='connecting'] {
+  background: transparent;
+  border: 1.5px solid var(--text-secondary);
+}
+
+.popup-connection-dot[data-state='unpaired'],
+.popup-connection-dot[data-state='error'] {
+  background: transparent;
+  border: 1.5px solid var(--text-tertiary);
+}
+
+.popup-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.popup-actions button + button {
+  margin-left: 0;
+}
+
+.popup-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+.popup-preview {
+  margin: var(--space-sm) 0 0;
+  padding: 6px 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  line-height: 1.3;
+}
+
+.popup-site {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-primary);
+  font-size: var(--type-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.popup-preview p,
+.popup-adapter-status p {
+  margin: 0;
+}
+
+.popup-adapter-status {
+  padding: 0 9px var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.popup-adapter-status button,
+.popup-preview button {
+  margin-top: var(--space-xxs);
+}
+
+.popup-loading-block {
+  margin-top: var(--space-sm);
+}
+
+.popup-loading {
+  margin: 0 0 var(--space-xs);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+}
+
+.popup-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.popup-skeleton-card {
+  padding: var(--space-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.popup-skeleton-line {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--color-divider-soft);
+}
+
+.popup-skeleton-title {
+  width: 48%;
+  height: 12px;
+}
+
+.popup-skeleton-desc {
+  width: 82%;
+  margin-top: var(--space-xs);
+}
+
+.popup-error {
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+}
+
+.popup-error strong {
+  display: block;
+  font-size: var(--type-caption);
+}
+
+.popup-error p {
+  margin: var(--space-xxs) 0 var(--space-sm);
+  font-size: var(--type-caption);
+}
+
+.popup-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: var(--space-sm) 0 0;
+  padding: 10px var(--space-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.popup-agent-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.popup-agent-tile .agent-glyph {
+  width: 18px;
+  height: 18px;
+}
+
+.popup-task-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.popup-task-copy strong {
+  display: block;
+  overflow: hidden;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-task-copy small {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  line-height: 1.25;
+}
+
+/* The shared nav[role=tablist] is the four-column panel sub-nav. This popup
+   needs exactly two full-width columns; keep the higher-specificity selectors so
+   the shared rule does not truncate both labels to "Th...". */
+nav.popup-tabs[role='tablist'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0 var(--space-xs);
+  padding: 0;
+  background: transparent;
+  border-bottom: 0;
+  backdrop-filter: none;
+}
+
+nav.popup-tabs[role='tablist'] button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.popup-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-tab-count {
+  flex: none;
+  min-width: 22px;
+  padding: 2px 6px;
+  background: var(--surface-page);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--type-fine-print);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  text-align: center;
+}
+
+nav.popup-tabs[role='tablist'] button[aria-selected='true'] {
+  padding: 5px 9px;
+  background: var(--surface-card);
+  border: 2px solid var(--accent-ring);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+nav.popup-tabs[role='tablist'] button[aria-selected='true'] .popup-tab-count {
+  background: var(--surface-nested);
+  color: var(--text-primary);
+}
+
+.popup-tools {
+  max-height: 340px;
+  overflow-y: auto;
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+
+.popup-adapter-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-height: 340px;
+  overflow-y: auto;
+  margin: var(--space-xs) 0 0;
+}
+
+.popup-adapter-group {
+  margin: 0;
+  padding: 8px;
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.popup-adapter-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin: 0 0 6px;
+  padding: 0 2px;
+}
+
+.popup-adapter-group-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.popup-adapter-group-title h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-adapter-version {
+  flex: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.popup-adapter-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.popup-group-tools {
+  max-height: none;
+  overflow-y: visible;
+  margin: 0;
+}
+
+.popup-tools li {
+  margin: 0 0 var(--space-xs);
+  padding: 10px var(--space-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-md);
+}
+
+.popup-tools li:last-child {
+  margin-bottom: 0;
+}
+
+.popup-tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.popup-tool-name {
+  min-width: 0;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.29;
+  overflow-wrap: anywhere;
+}
+
+.popup-risk {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--surface-nested);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.popup-risk-read {
+  border-color: #b7e1c6;
+  background: #eaf7ef;
+  color: #146c38;
+}
+
+.popup-risk-write {
+  border-color: #f2cfa0;
+  background: #fff5e6;
+  color: #9a5200;
+}
+
+.popup-risk-consequential {
+  border-color: #f3b8b8;
+  background: #fdecec;
+  color: #b42318;
+}
+
+:root[data-theme='dark'] {
+  .popup-risk-read {
+    border-color: #1f5937;
+    background: #112b1c;
+    color: #7ce0a1;
+  }
+
+  .popup-risk-write {
+    border-color: #6b4512;
+    background: #2e200b;
+    color: #f6be69;
+  }
+
+  .popup-risk-consequential {
+    border-color: #7a272a;
+    background: #331416;
+    color: #f99090;
+  }
+}
+
+.popup-tool-desc {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.popup-tool-details summary {
+  justify-content: flex-start;
+  padding: 2px 0;
+}
+
+.popup-tool-details .popup-risk {
+  margin-inline-start: auto;
+}
+
+.popup-tool-details summary::before {
+  content: '▸';
+  color: var(--text-secondary);
+}
+
+.popup-tool-details[open] summary::before {
+  content: '▾';
+}
+
+.popup-empty {
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-lg) var(--space-md);
+  background: var(--surface-card);
+  border: 1px solid var(--line-hairline);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.popup-empty-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-xs);
+  background: var(--surface-nested);
+  border: 1px solid var(--line-hairline);
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+
+.popup-empty strong {
+  display: block;
+  font-size: var(--type-body);
+  font-weight: 600;
+  letter-spacing: -0.374px;
+}
+
+.popup-empty p {
+  margin: var(--space-xs) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  line-height: 1.43;
+}
+
+.popup-empty-action {
+  margin-top: var(--space-sm);
+}

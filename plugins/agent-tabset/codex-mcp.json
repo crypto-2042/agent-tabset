@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "agent-tabset": {
+      "command": "node",
+      "cwd": ".",
+      "args": [
+        "./runtime/gateway.js"
+      ]
+    }
+  }
+}

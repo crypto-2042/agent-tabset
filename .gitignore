@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.wxt/
+.output/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.DS_Store
+
+.cache/
+
+# Editor swap files
+*.swp
+tests/.marketplace-build
+
+# Local Claude Code project MCP registration (machine-specific absolute paths)
+.mcp.json
+
+# Local package store and Claude machine preferences
+.pnpm-store/
+.claude/
+.env
+.env.*
+*.pem
+*.key

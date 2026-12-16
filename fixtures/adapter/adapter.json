@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "fixture-adapter",
+  "name": "Fixture Adapter",
+  "author": "AgentTabset test fixture",
+  "version": "0.2.0",
+  "matches": ["http://127.0.0.1/*"],
+  "entry": "index.js",
+  "tools": [
+    {
+      "name": "read_title",
+      "risk": "READ"
+    },
+    {
+      "name": "dangerous",
+      "risk": "CONSEQUENTIAL"
+    },
+    {
+      "name": "slow_read",
+      "risk": "READ"
+    },
+    {
+      "name": "live_risk",
+      "risk": "READ"
+    }
+  ]
+}

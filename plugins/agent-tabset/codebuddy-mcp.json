@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "agent-tabset": {
+      "command": "node",
+      "args": [
+        "${CODEBUDDY_PLUGIN_ROOT}/runtime/gateway.js"
+      ],
+      "env": {
+        "AGENT_TABSET_CLIENT": "codebuddy"
+      }
+    }
+  }
+}
