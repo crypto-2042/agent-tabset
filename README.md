@@ -39,6 +39,26 @@ codebuddy plugin marketplace add ./
 codebuddy plugin install agent-tabset@agent-tabset
 ```
 
+### WorkBuddy
+
+On the [Plugins page](https://www.codebuddy.cn/docs/workbuddy/Plugins), click **+** to add a third-party marketplace. Enter `https://github.com/crypto-2042/agent-tabset.git`, then install and enable `agent-tabset` from that marketplace. WorkBuddy can use the repository's `.codebuddy-plugin/marketplace.json` directly. CodeBuddy Code is optional.
+
+### Qoder
+
+Run `git clone https://github.com/crypto-2042/agent-tabset.git` or use an existing checkout.
+
+**Qoder CLI** (tested with 1.1.7) — run these commands from the repository root.
+
+```sh
+qodercli plugin validate ./plugins/agent-tabset
+qodercli plugin install ./plugins/agent-tabset
+qodercli plugin list
+```
+
+Validation should report `skills` and one MCP server. After installation, look for `agent-tabset@local` with status `enabled`.
+
+**[Qoder IDE](https://docs.qoder.com/extensions/plugins)** — open **Settings → Plugins → Marketplace → + Create Plugin**. Choose the local folder import option and select `plugins/agent-tabset` inside the checkout. Check that the plugin details list both the Skill and the MCP server.
+
 ## Try a task
 
 > Open https://example.com in one AgentTabset task. Report the page title and whether any tools are available. Complete the task and keep the tab open.

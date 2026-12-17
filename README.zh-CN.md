@@ -11,7 +11,7 @@ AgentTabset 让 MCP 智能体在你正在使用的 Chrome 中工作。每个任�
 需要 Chrome 140.0.7339.207 或更高版本、Git，以及能从终端运行的 Node.js 24 或 25。推荐 Node.js 24。原生 WebMCP 还需要浏览器和目标网页支持。
 
 1. 从成功的 [GitHub Actions 运行记录](https://github.com/crypto-2042/agent-tabset/actions/workflows/distribute.yml) 下载 **agent-tabset-chrome** 并解压。在 `chrome://extensions` 中开启开发者模式，点击“加载已解压的扩展程序”，选择包含 `manifest.json` 的目录。
-2. 按下方对应客户端的命令安装插件。仓库已包含 Gateway 和 Skill，无需另行下载插件压缩包。请先移除重复的 MCP 注册。
+2. 按下方对应客户端的说明安装插件。仓库已包含 Gateway 和 Skill，无需另行下载插件压缩包。请先移除重复的 MCP 注册。
 3. 新建会话，让智能体调用 `browser_status`。通过 Chrome 工具栏弹窗打开 **Settings → Gateway → Connect local Gateway**，按提示允许访问本机回环地址。
 
 ### Codex
@@ -38,6 +38,26 @@ cd agent-tabset
 codebuddy plugin marketplace add ./
 codebuddy plugin install agent-tabset@agent-tabset
 ```
+
+### WorkBuddy
+
+在[插件页面](https://www.codebuddy.cn/docs/workbuddy/Plugins)点击 **+** 添加第三方插件市场，输入仓库地址 `https://github.com/crypto-2042/agent-tabset.git`。在该市场中安装并启用 `agent-tabset`。WorkBuddy 可复用仓库根目录的 `.codebuddy-plugin/marketplace.json`，无需安装 CodeBuddy Code。
+
+### Qoder
+
+先运行 `git clone https://github.com/crypto-2042/agent-tabset.git` 下载仓库。已有本地副本可直接使用。
+
+**Qoder CLI**（已用 1.1.7 验证）：在仓库根目录运行以下命令。
+
+```sh
+qodercli plugin validate ./plugins/agent-tabset
+qodercli plugin install ./plugins/agent-tabset
+qodercli plugin list
+```
+
+校验结果应包含 `skills` 和一个 MCP 服务。安装后应看到 `agent-tabset@local` 的状态为 `enabled`。
+
+**[Qoder IDE](https://docs.qoder.com/extensions/plugins)**：打开 **Settings → Plugins → Marketplace → + Create Plugin**，选择从本地文件夹导入，选中仓库内的 `plugins/agent-tabset`。导入后检查插件详情是否同时列出 Skill 和 MCP 服务。
 
 ## 尝试第一个任务
 
