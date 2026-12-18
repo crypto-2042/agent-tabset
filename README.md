@@ -10,8 +10,8 @@ AgentTabset gives MCP agents a workspace in your Chrome session. Each task has i
 
 Use Chrome 140.0.7339.207 or newer, Git, and Node.js 24 or 25 on PATH. Native WebMCP also requires browser and page support. Node 24 is recommended.
 
-1. Download **agent-tabset-chrome** from a successful [Actions run](https://github.com/crypto-2042/agent-tabset/actions/workflows/distribute.yml). Extract it, open `chrome://extensions`, enable Developer mode and select **Load unpacked**. Choose the directory containing `manifest.json`.
-2. Install the agent plugin below. The repository includes the Gateway and Skill. Remove duplicate MCP registrations first.
+1. Download `agent-tabset-chrome-vX.Y.Z.zip` from [GitHub Releases](https://github.com/crypto-2042/agent-tabset/releases/latest). Extract it, open `chrome://extensions`, enable Developer mode and select **Load unpacked**. Choose the directory containing `manifest.json`.
+2. Install the agent plugin below or extract the matching `agent-tabset-plugin-vX.Y.Z.zip` for offline use. Keep hidden directories. Select the extracted root for a local marketplace or `plugins/agent-tabset` for direct plugin imports. The Gateway and Skill are bundled. Node.js is still required. Remove duplicate MCP registrations first.
 3. Start a new client session and ask it to call `browser_status`. Open the Chrome toolbar popup → **Settings → Gateway → Connect local Gateway**. Allow loopback access when prompted.
 
 ### Codex
@@ -143,6 +143,6 @@ pnpm verify:plugin
 
 Load `apps/extension/.output/chrome-mv3-dev-market` directly and reload it after rebuilding. The default adapter marketplace points to a separate development service at `http://127.0.0.1:4173`. Native tools and local adapter imports work without it.
 
-Commit regenerated plugin files alongside their source changes. The [workflow](.github/workflows/distribute.yml) checks for drift and uploads the Chrome artifact. Keep both components on matching releases.
+Commit regenerated plugin files alongside their source changes. Publish a GitHub Release tagged `vX.Y.Z` matching the package version. The [workflow](.github/workflows/distribute.yml) checks plugin drift and uploads both ZIPs to that release.
 
 [Architecture](ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Protocol](docs/PROTOCOL.md) · [Adapter SDK](docs/adapter-sdk.md) · [Testing](docs/TESTING.md) · [Dependencies](TECH_STACK.md) · [Agent guide](plugins/agent-tabset/skills/agent-tabset/SKILL.md)

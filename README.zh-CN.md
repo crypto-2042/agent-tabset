@@ -10,8 +10,8 @@ AgentTabset 让 MCP 智能体在你正在使用的 Chrome 中工作。每个任�
 
 需要 Chrome 140.0.7339.207 或更高版本、Git，以及能从终端运行的 Node.js 24 或 25。推荐 Node.js 24。原生 WebMCP 还需要浏览器和目标网页支持。
 
-1. 从成功的 [GitHub Actions 运行记录](https://github.com/crypto-2042/agent-tabset/actions/workflows/distribute.yml) 下载 **agent-tabset-chrome** 并解压。在 `chrome://extensions` 中开启开发者模式，点击“加载已解压的扩展程序”，选择包含 `manifest.json` 的目录。
-2. 按下方对应客户端的说明安装插件。仓库已包含 Gateway 和 Skill，无需另行下载插件压缩包。请先移除重复的 MCP 注册。
+1. 从 [GitHub Releases](https://github.com/crypto-2042/agent-tabset/releases/latest) 下载 `agent-tabset-chrome-vX.Y.Z.zip` 并解压。在 `chrome://extensions` 中开启开发者模式，点击“加载已解压的扩展程序”，选择包含 `manifest.json` 的目录。
+2. 可按下方说明在线安装智能体插件。离线安装请解压同版本的 `agent-tabset-plugin-vX.Y.Z.zip`，保留隐藏目录。添加本地插件市场时选择解压根目录，直接导入插件时选择其中的 `plugins/agent-tabset`。已包含 Gateway 和 Skill，仍需 Node.js。请先移除重复的 MCP 注册。
 3. 新建会话，让智能体调用 `browser_status`。通过 Chrome 工具栏弹窗打开 **Settings → Gateway → Connect local Gateway**，按提示允许访问本机回环地址。
 
 ### Codex
@@ -143,6 +143,6 @@ pnpm verify:plugin
 
 浏览器直接加载 `apps/extension/.output/chrome-mv3-dev-market`，重新构建后点击“重新加载”。默认适配器市场指向独立的开发服务 `http://127.0.0.1:4173`。使用原生工具或本地导入适配器时无需启动市场。
 
-插件构建产物与源码一起提交。[工作流](.github/workflows/distribute.yml) 会检查产物一致性并提供 Chrome 下载包。建议扩展与智能体插件保持同一版本。
+发布与包版本一致的 `vX.Y.Z` GitHub Release 时，[工作流](.github/workflows/distribute.yml) 会校验已提交的插件产物并上传两个 ZIP 附件。
 
 [架构](ARCHITECTURE.md) · [安全](docs/SECURITY.md) · [协议](docs/PROTOCOL.md) · [适配器 SDK](docs/adapter-sdk.md) · [测试](docs/TESTING.md) · [依赖](TECH_STACK.md) · [智能体指南](plugins/agent-tabset/skills/agent-tabset/SKILL.md)
