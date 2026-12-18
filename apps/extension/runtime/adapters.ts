@@ -5,6 +5,8 @@ import {
   AdapterStoreSchema,
   AdapterSourceSchema,
   MAX_INSTALLED_ADAPTERS,
+  MAX_ADAPTER_SUMMARY_LENGTH,
+  adapterPermissionPatterns,
   adapterUpdateBlock,
   adapterDigests,
   parse,
@@ -76,6 +78,31 @@ export class AdapterRepository {
     } catch {
       throw new RuntimeFailure('ADAPTER_INTEGRITY_FAILED');
     }
+  }
+  async summaries() {
+    const groups = new Map<string, Set<string>>();
+    for (const { enabled, integrity, manifest } of await this.views()) {
+      if (!enabled || integrity !== 'verified') continue;
+      const description = manifest.description?.trim() ?? '';
+      const summary = (description.length ? description : manifest.name)
+        .slice(0, MAX_ADAPTER_SUMMARY_LENGTH)
+        .replace(/[\uD800-\uDBFF]$/, '');
+      for (const pattern of adapterPermissionPatterns(manifest)) {
+        if (
+          manifest.schemaVersion === 1 &&
+          manifest.excludeMatches.includes(pattern)
+        )
+          continue;
+        const domain = new URL(pattern).hostname;
+        const descriptions = groups.get(domain) ?? new Set<string>();
+        descriptions.add(summary);
+        groups.set(domain, descriptions);
+      }
+    }
+    return Array.from(groups, ([domain, descriptions]) => ({
+      domain,
+      description: [...descriptions],
+    }));
   }
   async views() {
     return Promise.all(

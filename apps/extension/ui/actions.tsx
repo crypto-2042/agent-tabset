@@ -11,6 +11,11 @@ export function useAction(send: PanelSend) {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  useEffect(() => {
+    if (!feedback?.ok) return;
+    const timer = setTimeout(() => setFeedback(undefined), 3200);
+    return () => clearTimeout(timer);
+  }, [feedback]);
   async function run(input: unknown): Promise<boolean> {
     if (pending.current) return false;
     pending.current = true;
@@ -56,7 +61,21 @@ export function useAction(send: PanelSend) {
         typeof method === 'string'
           ? (labels[method] ?? t('Operation'))
           : t('Operation');
-      setFeedback({ ok, text: `${label}: ${ok ? t('Done.') : error}` });
+      const successes: Record<string, string> = {
+        'panel.configure': t('Gateway paired'),
+        'site.grant_verify': t('Site access granted'),
+        'site.grant_remove': t('Site access removed'),
+        'ai_window.set': t('Settings saved'),
+        'tab_activation.set': t('Settings saved'),
+        'debug_mode.set': t('Settings saved'),
+        'marketplace_download.set': t('Settings saved'),
+      };
+      const success =
+        typeof method === 'string' ? successes[method] : undefined;
+      setFeedback({
+        ok,
+        text: ok ? (success ?? t('Done.')) : `${label}: ${error}`,
+      });
       return ok;
     } catch {
       setFeedback({ ok: false, text: error });
@@ -69,14 +88,25 @@ export function useAction(send: PanelSend) {
   return {
     run,
     busy,
+    clearFeedback: () => setFeedback(undefined),
     feedback: (
       <>
         {busy && <p role="status">{t('Working…')}</p>}
-        {feedback && (
+        {feedback?.ok && (
+          <div class="success-toast" role="status">
+            <span aria-hidden="true">✓</span>
+            {feedback.text}
+          </div>
+        )}
+        {feedback && !feedback.ok && (
           <div class="action-feedback">
-            <p role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</p>
-            <button onClick={() => setFeedback(undefined)}>
-              {t('Dismiss result')}
+            <p role="alert">{feedback.text}</p>
+            <button
+              type="button"
+              aria-label={t('Dismiss result')}
+              onClick={() => setFeedback(undefined)}
+            >
+              ×
             </button>
           </div>
         )}

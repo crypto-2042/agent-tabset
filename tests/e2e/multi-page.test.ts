@@ -1,4 +1,4 @@
-import { pairByFile } from './panel-helpers.js';
+import { openSettings, pairByFile } from './panel-helpers.js';
 import { testBrowserExecutable, verifyTestBrowser } from './browser.js';
 import { startLoopbackMarketplace } from './marketplace-fixture.js';
 import {
@@ -118,6 +118,19 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     const panel = await context.newPage();
     await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     await pairByFile(panel, config);
+    const options = await openSettings(panel);
+    await options.getByRole('link', { name: 'Advanced' }).click();
+    await options.getByLabel('Use a separate window for new AI tasks').click();
+    await expect(
+      options.getByLabel('Use a separate window for new AI tasks'),
+    ).toBeChecked();
+    await expect
+      .poll(() => options.evaluate("chrome.storage.local.get('ai-window')"))
+      .toMatchObject({ 'ai-window': true });
+    await options.close();
+    const home = await panel.evaluate(
+      'chrome.windows.getCurrent().then(w=>w.id)',
+    );
     const created = parse(
       TaskCreateResultSchema,
       await mcp.call('browser_task_create', {
@@ -133,6 +146,10 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     );
     expect(created.discovery?.reason).toBe('HOST_PERMISSION_REQUIRED');
     if (!created.tab) throw new Error('Missing source tab');
+    const workspace = await worker.evaluate(
+      `chrome.tabs.get(${created.tab.tabId}).then(t=>t.windowId)`,
+    );
+    expect(workspace).not.toBe(home);
     const card = panel.locator(`#task-${created.task.id}`);
     await expect(card.locator('.task-status')).toHaveText('Site access needed');
     const siteAccess = card.getByLabel(`Site access ${created.tab.tabId}`, {
@@ -168,9 +185,17 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
       ),
     ).toMatchObject({ setting: 'block' });
     await manager.close();
+    const compact = await mcp.call('browser_webmcp_discover', {
+      taskId: created.task.id,
+      tabId: created.tab.tabId,
+      detail: 'compact',
+    });
+    expect(compact).toMatchObject({ tools: [{ name: 'read_order' }] });
+    expect(JSON.stringify(compact)).not.toContain('inputSchema');
     const sourceTools = parse(
       ToolListResultSchema,
       await mcp.call('browser_webmcp_discover', {
+        name: 'read_order',
         taskId: created.task.id,
         tabId: created.tab.tabId,
       }),
@@ -251,6 +276,10 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     const target = context.pages().find((page) => page.url() === `${origin}/b`);
     if (!target) throw new Error('Missing target page');
     await target.waitForLoadState();
+    await expect(target.locator('#multi')).toContainText(origin + '/a');
+    await expect(
+      target.getByRole('button', { name: 'Copy prompt' }),
+    ).toHaveCount(2);
     await expect(target.locator('#form')).toContainText('ORD-1001');
     await expect(target.locator('#result')).toHaveText('Submitted ORD-1001');
 
@@ -266,16 +295,33 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     await expect(card).toContainText('Source page A');
     await expect(card).toContainText('Target page B');
     const steps = card.getByLabel('Execution steps', { exact: true });
+    await card.getByText('Save or restore workspace').click();
+    await card.getByRole('button', { name: 'Pin and save pages' }).click();
+    await expect(card.getByText('Pinned', { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'Unpin and forget pages' }).click();
+    await expect(card.getByText('Pinned', { exact: true })).toHaveCount(0);
     await expect(steps).toContainText('Page 1');
     await expect(steps).toContainText('Page 2');
-    await expect(steps).toContainText('Submit order · succeeded');
+    const submit = steps
+      .locator('.page-steps > li')
+      .filter({ hasText: 'Submit order' });
+    await expect(submit.locator('.step-result')).toHaveText('Succeeded');
+    await expect(
+      steps.locator('.task-steps > li').filter({ hasText: 'Submit order' }),
+    ).toContainText('Page 2');
+    await expect(steps.locator('.task-steps > li[data-outcome]')).toHaveCount(
+      0,
+    );
     await expect(steps).not.toContainText('submit_order');
     await expect(steps).not.toContainText('ORD-1001');
     await expect(card.getByLabel('Tools used', { exact: true })).toHaveCount(0);
 
     const completed = parse(
       TaskResultSchema,
-      await mcp.call('browser_task_complete', { taskId: created.task.id }),
+      await mcp.call('browser_task_complete', {
+        taskId: created.task.id,
+        summary: 'Submitted the order on page B.',
+      }),
     );
     expect(completed.task.state.status).toBe('COMPLETED');
     // Completed tasks keep discovered metadata for inspection; calls stay rejected.
@@ -288,21 +334,43 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     ).toBeFocused();
     await expect(card).toContainText('Completed');
     await expect(
+      card.getByRole('button', { name: 'Resume', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      card.getByLabel('Plan', { exact: true }).getByRole('listitem'),
+    ).toHaveCount(3);
+    await expect(
+      card.getByLabel('Task pages').getByRole('listitem'),
+    ).toHaveCount(2);
+    await expect(
+      card.getByText('Read the pending order, fill the form, then submit it.'),
+    ).toBeVisible();
+    await expect(
+      card.locator('.page-steps > li').filter({ hasText: 'Submit order' }),
+    ).toHaveCount(1);
+    await expect(
       card.getByLabel('Execution steps', { exact: true }),
     ).toBeVisible();
-    await expect(card.getByLabel('Last browser activity')).toContainText(
-      'Submit order · succeeded',
-    );
+    await expect(
+      card.getByLabel('Execution steps').locator('.page-steps > li').last(),
+    ).toContainText('Submit order');
     const reopened = await context.newPage();
     await reopened.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     await expect(
       reopened.getByRole('tab', { name: 'Finished (1)' }),
     ).toHaveAttribute('aria-selected', 'true');
     const finished = reopened.locator(`#task-${created.task.id}`);
-    await finished.getByRole('button', { name: 'Show task details' }).click();
-    await expect(finished.getByLabel('Last browser activity')).toContainText(
-      'Submit order · succeeded',
+    await expect(finished.getByLabel('Assistant summary')).toContainText(
+      'Submitted the order on page B.',
     );
+    await finished.getByRole('button', { name: 'Show task details' }).click();
+    await expect(finished.getByText('Save or restore workspace')).toHaveCount(
+      0,
+    );
+    await expect(finished.locator('.history-timeline')).toBeVisible();
+    await expect(
+      finished.getByLabel('Execution steps').locator('.page-steps > li').last(),
+    ).toContainText('Submit order');
     await expect(finished.getByLabel('Task pages')).toContainText(
       'Target page B',
     );
@@ -324,6 +392,7 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
       panel.getByRole('tab', { name: 'Active (1)' }),
     ).toHaveAttribute('aria-selected', 'true');
     await expect(card).toContainText(nextStep);
+    await expect(card.getByLabel('Assistant summary')).toHaveCount(0);
     const existing = { taskId: created.task.id, tabId: created.tab.tabId };
     expect(
       await mcp.call('browser_webmcp_call', {
@@ -358,6 +427,17 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
         url: `${origin}/a?follow`,
       }),
     );
+    if (!follow.tab) throw new Error('Missing second group');
+    expect(
+      await worker.evaluate(
+        `chrome.tabs.get(${follow.tab.tabId}).then(t=>t.windowId)`,
+      ),
+    ).toBe(workspace);
+    expect(
+      await worker.evaluate(
+        `chrome.tabs.get(${follow.tab.tabId}).then(t=>t.groupId)`,
+      ),
+    ).not.toBe(originalGroup);
     const openOrder = follow.discovery?.tools.find(
       (tool) => tool.name === 'open_order',
     );

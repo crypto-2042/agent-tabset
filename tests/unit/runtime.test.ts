@@ -76,14 +76,18 @@ class Browser implements BrowserWorkspace {
     this.live = this.live.filter((tab) => tab.tabId !== tabId);
     return Promise.resolve();
   }
-  focus(tabId: number, expectedGroupId: number) {
+  focus(
+    tabId: number,
+    expectedGroupId: number,
+    reason: Parameters<BrowserWorkspace['focus']>[2],
+  ) {
     if (
       !this.live.some(
         (tab) => tab.tabId === tabId && tab.groupId === expectedGroupId,
       )
     )
       return Promise.reject(new Error('Foreign group'));
-    this.focused = tabId;
+    if (reason !== 'READ') this.focused = tabId;
     return Promise.resolve();
   }
   hasPermission() {
@@ -372,6 +376,14 @@ describe('extension Task runtime', () => {
       }),
     ).toMatchObject({ status: 'error', error: { code: 'TASK_PAUSED' } });
     expect(env.browser.live).toHaveLength(0);
+    await env.runtime.restorePages(task.id, ['https://example.test/']);
+    await env.runtime.restorePages(task.id, ['https://example.test/']);
+    expect(env.browser.live).toHaveLength(1);
+    expect(env.store.tasks[0]?.state.status).toBe('PAUSED');
+    await env.runtime.controlTask(task.id, 'resume');
+    await expect(
+      env.runtime.restorePages(task.id, ['https://example.test/']),
+    ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
   });
 
   it('rejects detached tabs while allowing remaining Task tabs', async () => {
@@ -621,7 +633,16 @@ describe('Task control runtime', () => {
     const env = await running();
     const taskId = env.task.id;
     const original = structuredClone(env.store.session.tabs);
-    result(await env.call('browser_task_complete', { taskId }));
+    result(
+      await env.call('browser_task_complete', {
+        taskId,
+        summary: '  Order confirmed  ',
+      }),
+    );
+    await env.runtime.initialize();
+    expect(
+      result(await env.call('browser_task_get', { taskId })),
+    ).toMatchObject({ task: { summary: 'Order confirmed' } });
     expect(
       await env.call('browser_task_resume', { taskId }, other),
     ).toMatchObject({ error: { code: 'TASK_NOT_OWNED' } });
@@ -631,6 +652,7 @@ describe('Task control runtime', () => {
     ).toMatchObject({
       task: { id: taskId, nextStep, state: { status: 'RUNNING' } },
     });
+    expect(env.store.tasks[0]).not.toHaveProperty('summary');
     expect(env.store.session.tabs).toEqual(original);
     expect(env.store.tasks).toHaveLength(1);
     expect(env.events.filter((e) => e.type === 'TASK_CREATED')).toHaveLength(1);
@@ -926,7 +948,7 @@ describe('concurrent provider transactions', () => {
     return { ...env, a, b, tool };
   }
 
-  it('holds the foreground across tool calls from different Tasks', async () => {
+  it('serializes read-only calls across tasks without selecting tabs', async () => {
     const env = await pair();
     const tools = [...env.tool(env.a, 1), ...env.tool(env.b, 2)];
     const [firstTool, secondTool] = tools;
@@ -939,7 +961,7 @@ describe('concurrent provider transactions', () => {
     const execute = vi
       .spyOn(env.webmcp, 'execute')
       .mockImplementation(async (tab) => {
-        expect(env.browser.focused).toBe(tab.tabId);
+        expect(env.browser.focused).toBeUndefined();
         if (tab.tabId === 1) await blocked;
         return { status: 'completed', value: true };
       });
@@ -963,11 +985,11 @@ describe('concurrent provider transactions', () => {
     // An ordinary request can still complete while the second call is queued.
     await env.call('browser_task_list', {}, other);
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(env.browser.focused).toBe(1);
+    expect(env.browser.focused).toBeUndefined();
     release();
     expect(await first).toMatchObject({ status: 'success' });
     expect(await second).toMatchObject({ status: 'success' });
-    expect(env.browser.focused).toBe(2);
+    expect(env.browser.focused).toBeUndefined();
   });
 
   it('preserves successful callbacks on log failure and prevents retry advice on ambiguous failure', async () => {
@@ -1037,7 +1059,7 @@ describe('concurrent provider transactions', () => {
     expect(response).toMatchObject({ status: 'success' });
     expect(result(response)).not.toHaveProperty('openedTab');
     expect(group).not.toHaveBeenCalled();
-    expect(env.browser.focused).toBe(1);
+    expect(env.browser.focused).toBeUndefined();
   });
   it('adopts a tab opened from an owned page after the call returned', async () => {
     const env = await pair();
@@ -1242,7 +1264,7 @@ describe('concurrent provider transactions', () => {
         url: 'https://example.test/later',
       },
     });
-    expect(env.browser.focused).toBe(3);
+    expect(env.browser.focused).toBeUndefined();
   });
 
   it('lets another Task finish and merges its discovery without losing either cache', async () => {

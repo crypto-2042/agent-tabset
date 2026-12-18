@@ -109,11 +109,13 @@ export type BasicStep =
     }
   | {
       kind: 'tool_call';
+      tabId?: number;
       id: string;
       timestamp: number;
       pageIndex?: number;
       pageTag?: string;
       site?: string;
+      risk?: AdapterRisk;
       toolName: string;
       args: TraceArgEntry[];
       status: 'running' | 'completed' | 'failed';
@@ -122,6 +124,8 @@ export type BasicStep =
     }
   | {
       kind: 'discovery';
+      pageTag: string;
+      durationMs?: number;
       id: string;
       timestamp: number;
       tabId: number;
@@ -291,7 +295,7 @@ export function buildTaskTrace(input: {
     const info: PageLabelInfo = {
       tabId,
       pageIndex,
-      tag: `Page ${pageIndex}`,
+      tag: `${t('Page')} ${pageIndex}`,
     };
     pagesByTabId.set(tabId, info);
     return info;
@@ -562,11 +566,13 @@ export function buildTaskTrace(input: {
       steps.push({
         kind: 'tool_call',
         id: call.id,
+        ...(call.tabId !== undefined ? { tabId: call.tabId } : {}),
         timestamp: call.endedAt ?? call.startedAt,
         ...(call.pageIndex !== undefined ? { pageIndex: call.pageIndex } : {}),
         ...(call.pageTag ? { pageTag: call.pageTag } : {}),
         ...(call.site ? { site: call.site } : {}),
         toolName: call.toolName,
+        ...(call.risk ? { risk: call.risk } : {}),
         args: call.args,
         status: call.status,
         ...(call.durationMs !== undefined
@@ -615,6 +621,10 @@ export function buildTaskTrace(input: {
       );
       const discovery: BasicStep = {
         kind: 'discovery',
+        pageTag: branch.pageTag,
+        ...(event.durationMs !== undefined
+          ? { durationMs: event.durationMs }
+          : {}),
         id: event.id,
         timestamp: event.timestamp,
         tabId: event.tabId,
@@ -630,7 +640,13 @@ export function buildTaskTrace(input: {
       if (
         previousStep?.kind === 'discovery' &&
         previousStep.tabId === event.tabId &&
-        previousStep.navigationPending
+        (previousStep.navigationPending ||
+          (!event.code &&
+            !previousStep.code &&
+            !event.navigationPending &&
+            previousStep.toolCount === event.toolCount &&
+            previousStep.reason === event.discoveryReason &&
+            previousStep.site === site))
       )
         steps.pop();
       steps.push(discovery);

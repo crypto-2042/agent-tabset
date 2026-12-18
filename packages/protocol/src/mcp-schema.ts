@@ -13,6 +13,7 @@ export const MCP_METHODS = [
   'browser_task_set_next_step',
   'browser_task_get',
   'browser_task_list',
+  'browser_adapter_list',
   'browser_task_pause',
   'browser_task_resume',
   'browser_task_complete',

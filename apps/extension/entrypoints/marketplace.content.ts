@@ -7,7 +7,6 @@ import {
   parse,
   safeParse,
 } from '@agent-tabset/protocol';
-import { configuredOfferOrigin } from '../platform/offer-runtime.js';
 
 // Isolated-world bridge injected ONLY on `<configured-origin>/adapters/*` in builds
 // that designate a WebMCP marketplace. Eliminates hardcoded extension IDs so any
@@ -22,15 +21,15 @@ export default defineContentScript({
   matches: ['https://marketplace.invalid/adapters/*'],
   runAt: 'document_start',
   allFrames: false,
-  main(ctx) {
-    const expectedOrigin = configuredOfferOrigin();
+  async main(ctx) {
+    const expectedOrigin = window.location.origin;
     if (
-      !expectedOrigin ||
       window.top !== window ||
-      window.location.origin !== expectedOrigin
+      (await chrome.runtime
+        .sendMessage('marketplace.active')
+        .catch(() => false)) !== true
     )
       return;
-
     const providerId = crypto.randomUUID();
     const rawName = chrome.runtime.getManifest().name.trim();
     const clientName =

@@ -61,7 +61,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       ).toBeVisible();
       await expect(
         page.getByRole('button', { name: 'Settings', exact: true }),
-      ).toHaveCount(0);
+      ).toBeVisible();
       await expect(page.getByText('No tasks yet.')).toBeVisible();
       await expect(page.getByRole('status')).toHaveText('Gateway: unpaired');
       const migrated: unknown =
@@ -93,6 +93,17 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       await expect(
         settings.getByRole('heading', { name: 'Settings', exact: true }),
       ).toBeVisible();
+      await expect(
+        settings.getByRole('button', { name: 'Run diagnostics' }),
+      ).toHaveCount(0);
+      await expect(settings.getByLabel('Diagnostic results')).toContainText(
+        'Not paired',
+      );
+      expect(
+        await page.evaluate(
+          "chrome.runtime.sendMessage({method:'gateway.diagnose'})",
+        ),
+      ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } });
       for (const instruction of [
         'codex plugin marketplace add crypto-2042/agent-tabset',
         'codex plugin add agent-tabset@agent-tabset',
@@ -132,6 +143,22 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       await siteAccess
         .getByText('Grant access to a site', { exact: true })
         .click();
+      const siteDialog = siteAccess.getByRole('dialog', {
+        name: 'Grant access to a site',
+      });
+      await expect(siteDialog).toBeVisible();
+      await siteDialog.getByLabel('Host', { exact: true }).fill('invalid host');
+      await siteDialog
+        .getByRole('button', { name: 'Grant site access' })
+        .click();
+      await expect(siteDialog.getByRole('alert')).toContainText(
+        'Enter a host name',
+      );
+      await settings.keyboard.press('Escape');
+      await expect(siteDialog).toHaveCount(0);
+      await siteAccess
+        .getByRole('button', { name: 'Grant access to a site' })
+        .click();
       await expect(
         siteAccess.getByLabel('Include subdomains'),
       ).not.toBeChecked();
@@ -168,6 +195,12 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       await expect(siteAccess.getByLabel('Site grant')).toContainText(
         'scope.example',
       );
+      await expect(siteDialog).toHaveCount(0);
+      await expect(siteAccess.getByText('Site access granted')).toBeVisible();
+      await expect(
+        siteAccess.getByRole('button', { name: 'Dismiss result' }),
+      ).toHaveCount(0);
+      await expect(siteAccess.getByText('Site access granted')).toHaveCount(0);
       const popupSetting = () =>
         worker.evaluate(
           'chrome.contentSettings.popups.get({ primaryUrl: "https://scope.example" })',
@@ -220,6 +253,9 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       expect(permissionChecks).toEqual([true, false, false]);
       await expect.poll(popupSetting).toMatchObject({ setting: 'block' });
       await siteAccess
+        .getByRole('button', { name: 'Grant access to a site' })
+        .click();
+      await siteAccess
         .getByLabel('Host', { exact: true })
         .fill('scope.example');
       await expect(
@@ -227,6 +263,10 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       ).not.toBeChecked();
       await siteAccess
         .getByRole('button', { name: 'Grant site access', exact: true })
+        .click();
+      await expect(siteDialog).toHaveCount(0);
+      await siteAccess
+        .getByRole('button', { name: 'Grant access to a site' })
         .click();
       await expect(siteAccess.getByLabel('Host', { exact: true })).toHaveValue(
         '',
@@ -272,7 +312,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       );
       expect(manifest).toMatchObject({
         manifest_version: 3,
-        version: '0.1.0',
+        version: '0.2.0',
         minimum_chrome_version: '140.0.7339.207',
         permissions: [
           'sidePanel',
@@ -286,7 +326,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
         ],
         side_panel: { default_path: 'sidepanel.html' },
         content_security_policy: {
-          extension_pages: `script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:* ${MARKETPLACE_LOOPBACK_ORIGIN}`,
+          extension_pages: `script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:* ${MARKETPLACE_LOOPBACK_ORIGIN} https://*/packages/ https://*/catalog/v1/index.json http://localhost:*/packages/ http://localhost:*/catalog/v1/index.json`,
         },
       });
       expect(manifest).not.toHaveProperty('externally_connectable');
@@ -566,6 +606,12 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
     await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     const card = page.locator(`#task-${taskId}`);
     await expect(card).toBeVisible();
+    await expect(
+      card.getByRole('button', { name: 'Complete', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      card.getByRole('button', { name: 'Delete task' }),
+    ).toBeHidden();
     for (const name of ['CodeBuddy', 'OpenCode', 'ZCode', 'Qoder']) {
       const glyph = page
         .getByRole('img', { name: `Agent: ${name}` })
@@ -584,15 +630,15 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
           .toBe(true);
     }
     await expect(
-      page.getByText('Browser link connected', { exact: true }),
-    ).toBeVisible();
+      page.getByText('Gateway: connected', { exact: true }),
+    ).toBeAttached();
     await expect(page.getByText(/Connection refresh:/)).toHaveCount(0);
     await card
       .getByRole('button', { name: 'Task details', exact: true })
       .click();
     await card.getByText('Developer details', { exact: true }).click();
     await expect(card.getByLabel('Activity').getByRole('alert')).toHaveText(
-      'Activity refresh: An internal error occurred.',
+      'Activity refresh: An internal error occurred. (INTERNAL_ERROR)',
     );
     await page.evaluate(() => {
       document.documentElement.dataset.activityReady = 'yes';
@@ -614,8 +660,8 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
       card.getByText('AI agent disconnected', { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText('Browser link connected', { exact: true }),
-    ).toBeVisible();
+      page.getByText('Gateway: connected', { exact: true }),
+    ).toBeAttached();
     await expect(
       page.getByRole('tablist', { name: 'Developer views' }),
     ).toHaveCount(0);
@@ -631,6 +677,14 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
     await expect(steps).toContainText('example.test');
     await expect(steps).toContainText('Read title');
     await expect(steps).toContainText('query: release');
+    await expect(steps.locator('.page-steps .step-tags .tag')).toHaveText([
+      'Succeeded',
+      'Read-only',
+      '42 ms',
+    ]);
+    await expect(steps.locator('.task-steps > li > .task-step-tag')).toHaveText(
+      ['Page 1', 'Page 2', 'Page 1'],
+    );
     await expect(steps).not.toContainText('Tab 1');
     await expect(steps).not.toContainText('Write title');
     await expect(card.getByLabel('Tools used', { exact: true })).toHaveCount(0);
@@ -646,6 +700,16 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
     await developer.click();
     await card.getByRole('button', { name: 'Open task activity' }).click();
     await expect(taskActivity).toBeFocused();
+    await taskActivity.getByText(/^Event log ·/).click();
+    const log = taskActivity.getByLabel('Filtered events');
+    await expect(log).toHaveValue(/TOOL_CALL_COMPLETED/);
+    await expect(log).not.toHaveValue(/release|argEntries|example.test/);
+    await taskActivity.getByLabel('Errors only').check();
+    await expect(log).toHaveValue(/HOST_PERMISSION_REQUIRED/);
+    await expect(log).not.toHaveValue(/TOOL_CALL_COMPLETED/);
+    await taskActivity.getByLabel('Filter events').fill('missing-code');
+    await expect(taskActivity.getByText('No matching events')).toBeVisible();
+    await taskActivity.getByText(/^Event log ·/).click();
     await expect(taskActivity.locator('.tree-call')).toHaveCount(1);
     await expect(
       taskActivity.locator('.tree-branch:has(.tree-call) .tree-page-tag'),
@@ -859,7 +923,7 @@ test('Settings isolates sections and pages large adapter and site lists', async 
       0,
     );
     await expect(settings.locator('.adapter-row')).toHaveCount(5);
-    await expect(settings.getByText('Installed (8 of 8)')).toBeVisible();
+    await expect(settings.getByText('Installed (8)')).toBeVisible();
     await settings.screenshot({
       path: test.info().outputPath('adapters.png'),
       fullPage: true,
@@ -871,6 +935,18 @@ test('Settings isolates sections and pages large adapter and site lists', async 
     await expect(settings.getByLabel('Installed example-7')).toContainText(
       'Notes',
     );
+    const row = settings.getByLabel('Installed example-7');
+    const details = row.getByRole('button', { name: /^Details/ });
+    await details.click();
+    const modal = settings.getByRole('dialog');
+    await expect(modal).toContainText('read_data_7');
+    await expect(modal).toContainText('Read-only');
+    await expect(
+      modal.getByRole('button', { name: 'Enable', exact: true }),
+    ).toBeVisible();
+    await expect(modal).not.toContainText('SHA-256');
+    await settings.keyboard.press('Escape');
+    await expect(details).toBeFocused();
     await settings.getByRole('button', { name: 'Enabled (4)' }).click();
     await expect(
       settings.getByText(/No installed adapters match/),

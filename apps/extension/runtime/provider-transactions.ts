@@ -288,7 +288,7 @@ export class ProviderTransactions {
         if (Date.now() >= deadlineAt - PROVIDER_COMMIT_MARGIN_MS)
           throw new RuntimeFailure('REQUEST_TIMEOUT');
         if (providerSignal.aborted) throw cancellationError(providerSignal);
-        await this.browser.focus(tab.tabId, tab.groupId);
+        await this.browser.focus(tab.tabId, tab.groupId, callDetails.risk);
         if (providerSignal.aborted) throw cancellationError(providerSignal);
         opened = this.browser.watchOpenedTab(tab);
         const providerStart = performance.now();
@@ -308,7 +308,7 @@ export class ProviderTransactions {
         // A read hint changes only the grace period, never access checks.
         // Keep the watcher through revalidation for late Chrome events.
         if (
-          toolRisk(tool) !== 'READ' &&
+          callDetails.risk !== 'READ' &&
           opened.next() === undefined &&
           deadlineAt - Date.now() > PROVIDER_COMMIT_MARGIN_MS + 100
         )
@@ -338,6 +338,7 @@ export class ProviderTransactions {
                     verified.live,
                     openedTabId,
                     signal,
+                    callDetails.risk,
                   )
                   .catch(() => undefined);
           await this.activity

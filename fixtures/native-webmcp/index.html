@@ -2,15 +2,166 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AgentTabset native fixture</title>
+    <style>
+      body {
+        margin: auto;
+        max-width: 820px;
+        padding: 4vw 20px;
+        background: #f4f6f4;
+        color: #153c36;
+        font: 16px/1.6 system-ui;
+      }
+      nav,
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      nav {
+        padding-bottom: 22px;
+        border-bottom: 1px solid #c5d8cf;
+      }
+      a {
+        color: #086557;
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 3rem);
+        letter-spacing: -0.045em;
+        line-height: 1.1;
+      }
+      h2 {
+        font-size: 1.15rem;
+        margin: 0;
+      }
+      section {
+        border: 1px solid #d6e2de;
+        background: white;
+        border-radius: 16px;
+        padding: 24px;
+        margin: 18px 0;
+      }
+      button {
+        font: inherit;
+        color: white;
+        background: #086557;
+        border: 0;
+        border-radius: 8px;
+        padding: 7px 15px;
+        cursor: pointer;
+      }
+      output {
+        display: block;
+        font: 600 1.2rem/1.7 monospace;
+        overflow-wrap: anywhere;
+      }
+      #value {
+        font-size: 3rem;
+      }
+      #status {
+        color: #086557;
+      }
+      small {
+        color: #48645f;
+      }
+      :root[data-theme='dark'] body {
+        background: #112522;
+        color: #e6f5ed;
+      }
+      :root[data-theme='dark'] section {
+        background: #1b3631;
+        border-color: #41655b;
+      }
+      :root[data-theme='dark'] :is(a, small, #status) {
+        color: #9be4d0;
+      }
+      :root[data-theme='dark'] button {
+        background: #197863;
+      }
+      select {
+        font: inherit;
+        border-radius: 6px;
+        padding: 4px;
+      }
+    </style>
   </head>
   <body>
-    <h1 id="heading">Native WebMCP fixture</h1>
-    <output id="value">42</output>
-    <output id="order">No order loaded</output>
-    <output id="form">Not filled</output>
-    <output id="result">Not submitted</output>
-    <p id="status">Loading</p>
+    <nav>
+      <strong>AgentTabset / WebMCP Playground</strong
+      ><span
+        ><a href="/">Sandbox</a> · <a href="/a">A / Order</a> ·
+        <a href="/b">B / Checkout</a></span
+      >
+      <span
+        ><select id="locale" aria-label="Language">
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+        <select id="theme" aria-label="Theme">
+          <option value="auto">System / 系统</option>
+          <option value="light">Light / 浅色</option>
+          <option value="dark">Dark / 深色</option>
+        </select></span
+      >
+    </nav>
+    <h1 id="heading">Try a browser task</h1>
+    <p id="status" role="status">Loading</p>
+    <section aria-live="polite">
+      <div id="sandbox">
+        <small>Current value · read_value / write_value</small
+        ><output id="value">42</output>
+      </div>
+      <div id="source" hidden>
+        <small>Sample order · read_order</small
+        ><output id="order">No order loaded</output>
+      </div>
+      <div id="target" hidden>
+        <small>Order form · fill_order / read_order_form</small
+        ><output id="form">Not filled</output
+        ><small>Receipt · submit_order</small
+        ><output id="result">Not submitted</output>
+      </div>
+    </section>
+    <h2>Choose a prompt for your paired assistant</h2>
+    <p>
+      Use Chrome with native WebMCP. Grant this local site access when prompted.
+      In the side panel, follow the task’s pages, tool calls and completion
+      summary. Reload to reset demo data. No real orders are placed.
+    </p>
+    <section>
+      <header>
+        <h2>01 &nbsp; Read and update</h2>
+        <button data-copy="single">Copy prompt</button>
+      </header>
+      <p id="single"></p>
+      <small>Check the value in the new task tab. Expect 43.</small>
+    </section>
+    <section>
+      <header>
+        <h2>02 &nbsp; Transfer an order across pages</h2>
+        <button data-copy="multi">Copy prompt</button>
+      </header>
+      <p id="multi"></p>
+      <small
+        >Expect two grouped tabs and a receipt for ORD-1001 on page B.</small
+      >
+    </section>
+    <section id="practice">
+      <h2>03 · Search the product list</h2>
+      <p id="search-guide"></p>
+      <ul id="products"></ul>
+      <button data-copy="search-guide">Copy search prompt</button>
+      <details>
+        <summary>Recover a task</summary>
+        <p>
+          Pause the task, review site access in Settings and resume. If
+          submission times out, read_order_form before any retry.
+        </p>
+      </details>
+    </section>
     <script type="module" src="/fixture.js"></script>
   </body>
 </html>

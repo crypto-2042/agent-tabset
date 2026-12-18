@@ -200,7 +200,7 @@ async function singleGateway() {
       .click();
     await expect(
       adapterSettings.getByLabel('Installed fixture-adapter'),
-    ).toContainText('Integrity: verified');
+    ).toHaveAttribute('data-integrity', 'verified');
     await closeSettings(panel);
     const tabB = parse(
       TabOpenResultSchema,
@@ -266,6 +266,30 @@ async function singleGateway() {
         arguments: {},
       }),
     ).toMatchObject({ code: expect.stringMatching(/NOT_OWNED|NOT_FOUND/) });
+    const overview = await openSettings(panel);
+    const gatewayCard = overview.getByLabel(`Gateway ${portB}`, {
+      exact: true,
+    });
+    await expect(
+      gatewayCard.locator('[data-agent="claude"] .agent-glyph'),
+    ).toBeVisible();
+    await expect(
+      gatewayCard.getByText('Connected to Claude Code'),
+    ).toBeVisible();
+    const stats = gatewayCard.getByLabel('This connection');
+    await expect(stats.locator('dd').nth(1)).toHaveText('2');
+    await expect(stats.locator('dd').last()).not.toHaveText('0');
+    const before = Number(await stats.locator('dd').first().innerText());
+    await expect(
+      overview.getByRole('button', { name: 'Run diagnostics' }),
+    ).toHaveCount(0);
+    await expect(overview.getByLabel('Diagnostic results')).toContainText(
+      'Authenticated',
+    );
+    await expect(stats.locator('dd').first()).toHaveText(String(before));
+    await b.call('browser_task_list', {});
+    await expect(stats.locator('dd').first()).toHaveText(String(before + 1));
+    await closeSettings(panel);
     // The derived owner survives a worker restart; the replaced one stays gone.
     const debug = await context.newCDPSession(panel);
     let versionId: string | undefined;
@@ -325,7 +349,11 @@ async function singleGateway() {
       .screenshot({ path: test.info().outputPath('gateways.png') });
     // Removing the sole pairing pauses its Tasks and clears the connection.
     settings = await openSettings(panel);
-    await settings.getByText('Connection details', { exact: true }).click();
+    await expect(settings.locator('.gateway-facts')).toBeVisible();
+    await expect(
+      settings.getByText('Connection details', { exact: true }),
+    ).toHaveCount(0);
+    await expect(settings.getByText('Try your first task')).toHaveCount(0);
     await settings
       .getByLabel(`Gateway ${portB}`, { exact: true })
       .getByRole('button', { name: 'Remove pairing', exact: true })

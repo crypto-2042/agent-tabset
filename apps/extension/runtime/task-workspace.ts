@@ -1,7 +1,12 @@
 import { reconcileMembership } from './reconciliation.js';
 import { createTaskTab, transitionTask } from '@agent-tabset/domain';
 import { MAX_LIST_ITEMS } from '@agent-tabset/protocol';
-import type { RuntimeTab, SessionStore, TaskDto } from '@agent-tabset/protocol';
+import type {
+  AdapterRisk,
+  RuntimeTab,
+  SessionStore,
+  TaskDto,
+} from '@agent-tabset/protocol';
 import type {
   RuntimeRepository,
   BrowserTab,
@@ -221,6 +226,7 @@ export class TaskWorkspace {
     live: WorkspaceState['live'],
     tabId: number,
     signal: AbortSignal,
+    risk: AdapterRisk,
   ) {
     if (signal.aborted) return undefined;
     const existing = session.tabs.find((member) => member.tabId === tabId);
@@ -228,7 +234,7 @@ export class TaskWorkspace {
       // Reconciliation may already have adopted the tab while the provider ran.
       if (existing.taskId !== task.id || existing.membership !== 'attached')
         return undefined;
-      await this.browser.focus(tabId, existing.groupId).catch(() => {});
+      await this.browser.focus(tabId, existing.groupId, risk).catch(() => {});
       const current = live.get(tabId);
       return {
         taskId: task.id,
@@ -241,7 +247,7 @@ export class TaskWorkspace {
     if (!tab) return undefined;
     await this.repository.saveSession(session);
     if (!signal.aborted)
-      await this.browser.focus(tabId, tab.groupId).catch(() => {});
+      await this.browser.focus(tabId, tab.groupId, risk).catch(() => {});
     await this.recordOpened(task, tab);
     return { taskId: task.id, tabId, ...(tab.url ? { url: tab.url } : {}) };
   }

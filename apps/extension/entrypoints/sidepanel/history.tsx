@@ -1,3 +1,4 @@
+import { userError } from '../../ui/recovery.js';
 import { countLabel, t } from '../../ui/i18n.js';
 import {
   HistoryRequestSchema,
@@ -20,11 +21,13 @@ async function historyRequest(input: unknown) {
 
 export function History({
   tasks: allTasks,
+  saved,
   renderTask,
   refresh,
   recovery = false,
 }: {
   tasks: TaskDto[];
+  saved?: Map<string, string[]>;
   renderTask: (task: TaskDto) => ComponentChildren;
   refresh: () => void;
   recovery?: boolean;
@@ -45,6 +48,8 @@ export function History({
   const tasks = allTasks.filter(
     (t) =>
       (!text ||
+        (saved?.get(t.id)?.some((page) => new URL(page).host.includes(text)) ??
+          false) ||
         t.title.toLowerCase().includes(text) ||
         agentLabel(t).toLowerCase().includes(text)) &&
       (!start ||
@@ -75,7 +80,7 @@ export function History({
           : { method: 'history.index' },
       );
       if (!response.ok) {
-        setError(response.error.message);
+        setError(userError(response.error, false));
         reset();
         refresh();
         return;
@@ -90,89 +95,91 @@ export function History({
         setManaging(true);
       }
     } catch (cause) {
-      setError(safeError(cause).message);
+      setError(userError(safeError(cause), false));
     } finally {
       setBusy(false);
     }
   }
   return (
     <>
-      {!recovery && (
-        <details>
-          <summary>
-            {t('Filter history (')}
-            {tasks.length})
-          </summary>
-          <label>
-            {t('Title or agent')}
-            <input
-              type="search"
+      <div class="history-toolbar">
+        {!recovery && (
+          <details>
+            <summary>
+              {t('Filter history (')}
+              {tasks.length})
+            </summary>
+            <label>
+              {t('Title or agent')}
+              <input
+                type="search"
+                disabled={busy}
+                value={query}
+                onInput={(event) => {
+                  filter();
+                  setQuery(event.currentTarget.value);
+                }}
+              />
+            </label>
+            <label>
+              {t('Finished on')}
+              <input
+                type="date"
+                disabled={busy}
+                value={day}
+                onInput={(event) => {
+                  filter();
+                  setDay(event.currentTarget.value);
+                }}
+              />
+            </label>
+            <button
               disabled={busy}
-              value={query}
-              onInput={(event) => {
+              onClick={() => {
                 filter();
-                setQuery(event.currentTarget.value);
+                setDay('');
+                setQuery('');
               }}
-            />
-          </label>
-          <label>
-            {t('Finished on')}
-            <input
-              type="date"
+            >
+              {t('Clear filters')}
+            </button>
+          </details>
+        )}
+        <div class="action-row">
+          {!managing ? (
+            <button
+              onClick={() => (recovery ? void run(false) : setManaging(true))}
               disabled={busy}
-              value={day}
-              onInput={(event) => {
-                filter();
-                setDay(event.currentTarget.value);
-              }}
-            />
-          </label>
-          <button
-            disabled={busy}
-            onClick={() => {
-              filter();
-              setDay('');
-              setQuery('');
-            }}
-          >
-            {t('Clear filters')}
-          </button>
-        </details>
-      )}
+            >
+              {recovery ? t('Review finished task count') : t('Manage history')}
+            </button>
+          ) : (
+            <>
+              {!recovery && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    setSelected(
+                      ids.length === tasks.length ? [] : tasks.map((t) => t.id),
+                    )
+                  }
+                >
+                  {ids.length && ids.length === tasks.length
+                    ? t('Deselect all')
+                    : tasks.length > limit || text || day
+                      ? `${t('Select all')} ${countLabel(tasks.length, 'match')}`
+                      : t('Select all')}
+                </button>
+              )}
+              <button disabled={busy} onClick={reset}>
+                {t('Cancel')}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
       {!recovery && !tasks.length && <p>{t('No matching tasks.')}</p>}
       {error && <p role="alert">{error}</p>}
-      <div class="action-row">
-        {!managing ? (
-          <button
-            onClick={() => (recovery ? void run(false) : setManaging(true))}
-            disabled={busy}
-          >
-            {recovery ? t('Review finished task count') : t('Manage history')}
-          </button>
-        ) : (
-          <>
-            {!recovery && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  setSelected(
-                    ids.length === tasks.length ? [] : tasks.map((t) => t.id),
-                  )
-                }
-              >
-                {ids.length && ids.length === tasks.length
-                  ? t('Deselect all')
-                  : tasks.length > limit || text || day
-                    ? `${t('Select all')} ${countLabel(tasks.length, 'match')}`
-                    : t('Select all')}
-              </button>
-            )}
-            <button disabled={busy} onClick={reset}>
-              {t('Cancel')}
-            </button>
-          </>
-        )}
-      </div>
       {managing && (
         <>
           {!recovery && (

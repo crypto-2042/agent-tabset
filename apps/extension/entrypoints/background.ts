@@ -1,9 +1,12 @@
+import type { Browser } from 'wxt/browser';
 import { openAdapterReview } from '../platform/review-window.js';
 import { PanelNotifications } from '../platform/panel-notifications.js';
 import { isExactPanelSender, isPanelSender } from '../platform/panel-pages.js';
 import { VersionedRead } from '../runtime/panel-reads.js';
 import { ReadPages } from '../runtime/pages.js';
 import {
+  GatewayDiagnosticRequestSchema,
+  GatewayDiagnosticsSchema,
   ReviewReadSchema,
   ReviewResponseSchema,
   HistoryRequestSchema,
@@ -42,6 +45,7 @@ import {
   queryMarketplaceAdapterStatus,
 } from '../runtime/offers.js';
 import {
+  parseOfferOrigin,
   offerContentScriptMatches,
   offerPermissionPattern,
   resolveMarketplaceOrigin,
@@ -57,12 +61,17 @@ import {
   userScriptsAvailable,
 } from '../platform/adapter-provider.js';
 import { IndexedDbActivity } from '../runtime/activity.js';
-import { NativeWebMcpProvider } from '../platform/native-webmcp.js';
+import { NativeWebMcpProvider, scanPage } from '../platform/native-webmcp.js';
 import { defineBackground } from 'wxt/utils/define-background';
 import { ExtensionBridge } from '../runtime/bridge.js';
 import { ChromeRuntimeRepository } from '../runtime/repository.js';
 import { TaskRuntime } from '../runtime/tasks.js';
-import { ChromeWorkspace } from '../platform/browser.js';
+import {
+  ChromeWorkspace,
+  readTabActivation,
+  readSplitWindows,
+  readAiWindow,
+} from '../platform/browser.js';
 import { DebugModeStore } from '../platform/debug-mode.js';
 import { SITE_POPUP_PERMISSION, SitePopups } from '../platform/site-popups.js';
 
@@ -101,10 +110,64 @@ export default defineBackground(() => {
     allowLoopback: loopbackAllowed,
   });
   const offerSources = designatedOrigin ? [designatedOrigin] : [];
+  const customId = 'selected-market';
+  async function registerMarket(origin: string) {
+    const js = chrome.runtime.getManifest().content_scripts?.[0]?.js;
+    if (!designatedOrigin || !js?.length)
+      throw new RuntimeFailure('INVALID_ARGUMENT');
+    const installed = await chrome.scripting.getRegisteredContentScripts({
+      ids: [customId],
+    });
+    const matches = offerContentScriptMatches(origin);
+    if (matches[0] === offerContentScriptMatches(designatedOrigin)[0]) {
+      if (installed.length)
+        await chrome.scripting.unregisterContentScripts({ ids: [customId] });
+      return;
+    }
+    const script = {
+      id: customId,
+      matches,
+      js,
+      runAt: 'document_start' as const,
+      persistAcrossSessions: true,
+    };
+    if (installed.length) await chrome.scripting.updateContentScripts([script]);
+    else await chrome.scripting.registerContentScripts([script]);
+  }
+  async function selectMarket(origin: string) {
+    if (
+      !designatedOrigin ||
+      parseOfferOrigin(origin, { allowLoopback: loopbackAllowed }) !== origin
+    )
+      throw new RuntimeFailure('INVALID_ARGUMENT');
+    if (
+      !(await chrome.permissions.contains({
+        origins: [offerPermissionPattern(origin)],
+      }))
+    )
+      throw new RuntimeFailure('HOST_PERMISSION_REQUIRED');
+    const choices = [
+      ...new Set([origin, designatedOrigin, ...offerSources]),
+    ].slice(0, 16);
+    await registerMarket(origin);
+    await chrome.storage.local.set({ 'market-origins': choices });
+    await marketplaceDownload.set(true);
+    offerSources.splice(0, offerSources.length, ...choices);
+    offers.allowSources([origin]);
+    const pending = offers.current();
+    if (pending && pending.provenance.origin !== origin) {
+      offers.dismiss(pending.offerId);
+      pendingReview = undefined;
+      reviewTab = undefined;
+    }
+    liveReader.invalidate();
+    notifications.dirty('live');
+  }
   const hasMarketplaceDownloadPermission = async (
     origin: string,
   ): Promise<boolean> => {
-    if (!(await marketplaceDownload.get())) return false;
+    if (origin !== offerSources[0] || !(await marketplaceDownload.get()))
+      return false;
     return chrome.permissions
       .contains({ origins: [offerPermissionPattern(origin)] })
       .catch(() => false);
@@ -168,41 +231,57 @@ export default defineBackground(() => {
     }
     return views;
   };
-  // Tool count for the active tab, derived from session state only. A tab that no
-  // task owns has no badge, which keeps the badge from implying an unauthorized page
-  // was scanned.
-  let lastBadgeText: string | undefined;
-  const refreshToolbarBadge = async (): Promise<void> => {
-    let nextText = '';
+  // A preview never registers tools or dispatches an adapter. Chrome enforces
+  // host access (including temporary activeTab access) at injection time.
+  const badgeRequests = new Map<number, symbol>();
+  async function updateBadge(tab: Browser.tabs.Tab) {
+    const tabId = tab.id;
+    if (tabId === undefined) return;
+    const request = Symbol();
+    badgeRequests.set(tabId, request);
     try {
-      const [active] = await chrome.tabs.query({
-        active: true,
-        currentWindow: true,
-      });
-      if (active?.id !== undefined) {
-        const session = await repository.loadSession();
-        const owned = session.tabs.some(
-          (member) =>
-            member.tabId === active.id && member.membership === 'attached',
+      let count = 0;
+      if (
+        tab.active &&
+        tab.status === 'complete' &&
+        tab.url &&
+        /^https?:/.test(tab.url)
+      ) {
+        const origin = new URL(tab.url).origin;
+        const [preview, session] = await Promise.all([
+          scanPage(tabId),
+          repository.loadSession(),
+        ]);
+        if (preview.ok && preview.origin === origin)
+          count = preview.tools.length;
+        const member = session.tabs.find(
+          (item) => item.tabId === tabId && item.membership === 'attached',
         );
-        if (owned) {
-          const count = session.tools.filter(
-            (tool) => tool.tabId === active.id,
+        if (member)
+          count += session.tools.filter(
+            (tool) =>
+              tool.source === 'adapter' &&
+              tool.taskId === member.taskId &&
+              tool.tabId === tabId &&
+              tool.origin === origin,
           ).length;
-          if (count > 0) nextText = count > 99 ? '99+' : String(count);
-        }
       }
+      if (badgeRequests.get(tabId) !== request) return;
+      const text = count > 99 ? '99+' : count ? String(count) : '';
+      await chrome.action.setBadgeText({ tabId, text });
     } catch {
-      nextText = '';
+      // A tab can close while Chrome resolves the preview.
+      if (badgeRequests.get(tabId) === request)
+        await chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+    } finally {
+      if (badgeRequests.get(tabId) === request) badgeRequests.delete(tabId);
     }
-    if (nextText === lastBadgeText) return;
-    lastBadgeText = nextText;
-    await chrome.action.setBadgeText({ text: nextText }).catch(() => {});
-    if (nextText)
-      await chrome.action
-        .setBadgeBackgroundColor({ color: TOOL_BADGE_COLOR })
-        .catch(() => {});
-  };
+  }
+  async function refreshToolbarBadge() {
+    const tabs = await chrome.tabs.query({ active: true });
+    await Promise.all(tabs.map(updateBadge));
+  }
+  void chrome.action.setBadgeBackgroundColor({ color: TOOL_BADGE_COLOR });
   const debugMode = new DebugModeStore();
   const runtime = new TaskRuntime(
     repository,
@@ -218,6 +297,7 @@ export default defineBackground(() => {
       liveReader.invalidate();
       notifications.dirty('live');
     },
+    adapters,
   );
   const gateways = new GatewayRepository(
     new ChromeGatewayStorage(),
@@ -254,7 +334,6 @@ export default defineBackground(() => {
               response.error.code === 'HOST_PERMISSION_REQUIRED'
             )
               refreshRuntimeAttention();
-            checkConnections();
             return response;
           },
         },
@@ -264,6 +343,10 @@ export default defineBackground(() => {
             .disconnectOwner(owner, switched)
             .finally(() => refreshRuntimeAttention()),
         () => checkConnections(),
+        () => {
+          liveReader.invalidate();
+          notifications.dirty('live');
+        },
       ),
   );
   const runtimeAttention = new RuntimeAttentionController(
@@ -308,13 +391,45 @@ export default defineBackground(() => {
     await chrome.storage.session.setAccessLevel({
       accessLevel: 'TRUSTED_CONTEXTS',
     });
+    if (designatedOrigin) {
+      const stored: unknown = (
+        await chrome.storage.local.get('market-origins')
+      )['market-origins'];
+      if (
+        Array.isArray(stored) &&
+        stored.length > 0 &&
+        stored.length <= 16 &&
+        stored.every((item: unknown) => {
+          try {
+            return (
+              typeof item === 'string' &&
+              parseOfferOrigin(item, { allowLoopback: loopbackAllowed }) ===
+                item
+            );
+          } catch {
+            return false;
+          }
+        })
+      ) {
+        const [first, ...rest] = stored.filter(
+          (value: unknown): value is string => typeof value === 'string',
+        );
+        if (first) {
+          offerSources.splice(0, offerSources.length, first, ...rest);
+          offers.allowSources([first]);
+          await registerMarket(first).catch(() => {});
+        }
+      }
+    }
     await sitePopups.reconcile().catch(() => {});
     await adapters.restore();
     await runtime.initialize();
     await runtime.retireLegacyConnections();
     await bridge.initialize();
-    await bootstrapMarketplaceBridgeTabs();
   })();
+  // The injected script asks this worker for the active origin and waits for ready.
+  // Never make worker readiness depend on that script finishing.
+  void ready.then(bootstrapMarketplaceBridgeTabs).catch(() => {});
   void ready.catch(() => {
     bridge.status = 'error';
   });
@@ -381,6 +496,9 @@ export default defineBackground(() => {
       live,
       session,
       debugEnabled,
+      splitWindows,
+      aiWindow,
+      tabActivation,
       wideSiteOrigins,
       granted,
       tasks,
@@ -390,6 +508,9 @@ export default defineBackground(() => {
       browser.list(),
       repository.loadSession(),
       debugMode.get(),
+      readSplitWindows(),
+      readAiWindow(),
+      readTabActivation(),
       readWideSiteOrigins(),
       browser.grantedOrigins(),
       repository.loadTasks(),
@@ -414,6 +535,9 @@ export default defineBackground(() => {
       connections: bridge.connections(),
       userScriptsAvailable: scriptsAvailable,
       debugMode: debugEnabled,
+      splitWindows,
+      aiWindow,
+      tabActivation,
       allSitesAccess: wideSiteOrigins.length === ALL_SITE_ORIGINS.length,
       wideSiteOrigins,
       tabDetails: live
@@ -438,6 +562,7 @@ export default defineBackground(() => {
         ? {
             marketplace: {
               origin: offerSources[0],
+              choices: [...offerSources],
               packagePathPrefix: '/packages/' as const,
               downloadEnabled: await hasMarketplaceDownloadPermission(
                 offerSources[0],
@@ -473,6 +598,9 @@ export default defineBackground(() => {
             'gateways',
             'adapters',
             'debug-mode',
+            'split-windows',
+            'ai-window',
+            'tab-activation',
             'marketplace-download-enabled',
           ]
         : area === 'session'
@@ -484,9 +612,15 @@ export default defineBackground(() => {
     }
     // Discovered tools change the active tab's badge count.
     if (area === 'session' && changes['runtime']) {
-      void refreshToolbarBadge();
       const before = safeParse(SessionStoreSchema, changes['runtime'].oldValue);
       const after = safeParse(SessionStoreSchema, changes['runtime'].newValue);
+      if (
+        !before.success ||
+        !after.success ||
+        JSON.stringify(before.output.tools) !==
+          JSON.stringify(after.output.tools)
+      )
+        void refreshToolbarBadge();
       if (
         !before.success ||
         !after.success ||
@@ -510,6 +644,7 @@ export default defineBackground(() => {
     await bridge.reconnect();
   };
   chrome.permissions.onAdded.addListener((permissions) => {
+    if (permissions.origins?.length) void refreshToolbarBadge();
     if (permissions.permissions?.includes(SITE_POPUP_PERMISSION))
       void ready.then(() => sitePopups.reconcile()).catch(() => {});
     liveReader.invalidate();
@@ -517,6 +652,7 @@ export default defineBackground(() => {
     refreshRuntimeAttention();
   });
   chrome.permissions.onRemoved.addListener((permissions) => {
+    if (permissions.origins?.length) void refreshToolbarBadge();
     if (
       permissions.origins?.length ||
       permissions.permissions?.includes(SITE_POPUP_PERMISSION)
@@ -562,17 +698,20 @@ export default defineBackground(() => {
     if (reviewTab?.tabId === tabId) closeReview(reviewTab.offerId);
     if (committedPopupSites?.tabId === tabId) committedPopupSites = undefined;
     workspaceChanged();
-    void refreshToolbarBadge();
+    badgeRequests.delete(tabId);
   });
-  // The badge reports tools for whichever task tab is active, so activation changes
-  // the count without any page scan.
-  chrome.tabs.onActivated.addListener(() => {
-    void refreshToolbarBadge();
+  chrome.tabs.onActivated.addListener(({ tabId }) => {
+    void chrome.tabs
+      .get(tabId)
+      .then(updateBadge)
+      .catch(() => {});
   });
   chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     const groupChanged =
       'groupId' in change && Reflect.get(change, 'groupId') !== undefined;
     const navigated = change.status === 'loading' || change.url !== undefined;
+    if (navigated || (tab.active && change.status === 'complete'))
+      void updateBadge(tab);
     if (navigated) {
       invalidateWorkspace();
       if (runtimeAttention.relevantTab(tabId)) refreshRuntimeAttention();
@@ -580,7 +719,6 @@ export default defineBackground(() => {
       const openedTarget =
         change.url !== undefined && tab.openerTabId !== undefined;
       void runtime.invalidate(tabId, openedTarget).catch(reportRuntimeError);
-      void refreshToolbarBadge();
     } else if (groupChanged) workspaceChanged();
     else if (change.title !== undefined) invalidateWorkspace();
   });
@@ -597,6 +735,7 @@ export default defineBackground(() => {
   // worker suspension) and on `onInstalled`, strictly into already-open matching detail/
   // version tabs so the page receives `ready` without a manual refresh.
   async function injectMarketplaceBridgeIntoOpenTabs(): Promise<void> {
+    const designatedOrigin = offerSources[0];
     if (!designatedOrigin) return;
     const scriptFile =
       chrome.runtime.getManifest().content_scripts?.[0]?.js?.[0];
@@ -638,7 +777,7 @@ export default defineBackground(() => {
     await injectMarketplaceBridgeIntoOpenTabs();
   }
   chrome.runtime.onInstalled.addListener(() => {
-    void injectMarketplaceBridgeIntoOpenTabs();
+    void ready.then(bootstrapMarketplaceBridgeTabs).catch(() => {});
   });
   let nextPermissionTabAt = 0;
   let committedPopupSites: { tabId: number; patterns: Set<string> } | undefined;
@@ -648,6 +787,19 @@ export default defineBackground(() => {
   // authoritative `sender.origin` / `sender.url` and never reach panel commands.
   chrome.runtime.onMessage.addListener(
     (message: unknown, sender, sendResponse) => {
+      if (
+        message === 'marketplace.active' &&
+        sender.id === chrome.runtime.id &&
+        sender.frameId === 0 &&
+        sender.tab
+      ) {
+        void ready
+          .then(() =>
+            sendResponse(sender.origin === offerSources[0] && !!sender.origin),
+          )
+          .catch(() => sendResponse(false));
+        return true;
+      }
       const bridgeMessage = safeParse(
         MarketplaceInternalBridgeRequestSchema,
         message,
@@ -760,8 +912,24 @@ export default defineBackground(() => {
         await ready;
         const fromPopup = isExactPanelSender(sender, '/popup.html');
         const fromOptions = isExactPanelSender(sender, '/options.html');
+        if (safeParse(GatewayDiagnosticRequestSchema, message).success) {
+          if (!fromOptions) throw new RuntimeFailure('INVALID_ARGUMENT');
+          const [adapters, scripts] = await Promise.all([
+            adapterViews(true),
+            userScriptsAvailable(),
+          ]);
+          return parse(GatewayDiagnosticsSchema, {
+            status: bridge.diagnosticStatus(),
+            userScriptsAvailable: scripts,
+            enabledAdapters: adapters.filter((item) => item.enabled).length,
+            damagedAdapters: adapters.filter(
+              (item) => item.integrity === 'failed',
+            ).length,
+          });
+        }
         if (fromReview) {
           if (safeParse(ReviewReadSchema, message).success) {
+            const designatedOrigin = offerSources[0];
             const active = offers.current();
             if (active && sender.tab?.id !== undefined)
               reviewTab = { tabId: sender.tab.id, offerId: active.offerId };
@@ -830,6 +998,8 @@ export default defineBackground(() => {
             throw new RuntimeFailure('INVALID_ARGUMENT');
           if (request.section !== 'activity' && request.cursor)
             throw new RuntimeFailure('INVALID_ARGUMENT');
+          if (fromPopup && request.section === 'live')
+            void refreshToolbarBadge();
           const page =
             request.section === 'live'
               ? { section: 'live', data: await liveReader.read() }
@@ -850,6 +1020,9 @@ export default defineBackground(() => {
           const command = history.output;
           if (command.method === 'history.delete') {
             await runtime.deleteHistory(command.taskIds, command.closeTabs);
+            await chrome.storage.local.remove(
+              command.taskIds.map((id) => 'workspace:' + id),
+            );
             liveReader.invalidate();
             notifications.dirty('live');
             return parse(HistoryResponseSchema, {
@@ -873,6 +1046,10 @@ export default defineBackground(() => {
           throw new RuntimeFailure('INVALID_ARGUMENT');
         if (
           (request.method === 'debug_mode.set' ||
+            request.method === 'split_windows.set' ||
+            request.method === 'ai_window.set' ||
+            request.method === 'tab_activation.set' ||
+            request.method === 'marketplace.select' ||
             request.method === 'marketplace_download.set') &&
           !fromOptions
         )
@@ -923,10 +1100,17 @@ export default defineBackground(() => {
             request.tabId,
             request.action,
           );
+        if (request.method === 'workspace.restore') {
+          if (!isExactPanelSender(sender, '/sidepanel.html'))
+            throw new RuntimeFailure('INVALID_ARGUMENT');
+          await runtime.restorePages(request.taskId, request.pages);
+        }
         if (request.method === 'task.control')
           await runtime.controlTask(request.taskId, request.action);
-        if (request.method === 'task.delete')
+        if (request.method === 'task.delete') {
           await runtime.deleteTask(request.taskId);
+          await chrome.storage.local.remove('workspace:' + request.taskId);
+        }
         if (
           request.method === 'adapter.install' ||
           request.method === 'adapter.update'
@@ -1065,8 +1249,16 @@ export default defineBackground(() => {
           await bridge.reconnect(request.id);
         if (request.method === 'panel.configure')
           await bridge.configure(request.settings);
+        if (request.method === 'split_windows.set')
+          await chrome.storage.local.set({ 'split-windows': request.enabled });
+        if (request.method === 'ai_window.set')
+          await chrome.storage.local.set({ 'ai-window': request.enabled });
+        if (request.method === 'tab_activation.set')
+          await chrome.storage.local.set({ 'tab-activation': request.mode });
         if (request.method === 'debug_mode.set')
           await debugMode.set(request.enabled);
+        if (request.method === 'marketplace.select')
+          await runtime.control(() => selectMarket(request.origin));
         if (request.method === 'marketplace_download.set')
           await marketplaceDownload.set(request.enabled);
         // Discovery only produces an offer for review; it never pairs on its own.

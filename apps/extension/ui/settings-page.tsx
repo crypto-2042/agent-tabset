@@ -1,9 +1,16 @@
+import { readCatalog } from '../platform/catalog.js';
+import { compareAdapterVersions, type Catalog } from '@agent-tabset/protocol';
+import { userError } from './recovery.js';
 import { countLabel, t, language, theme } from './i18n.js';
 import { openAdapterReview } from '../platform/review-window.js';
 import { useAction } from './actions.js';
 import type { PanelSend } from './actions.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { safeError } from '@agent-tabset/protocol';
+import {
+  safeError,
+  safeParse,
+  TabActivationSchema,
+} from '@agent-tabset/protocol';
 import type { AdapterView, PanelLiveSnapshot } from '@agent-tabset/protocol';
 import { useLiveSnapshot } from './use-live-snapshot.js';
 import { Adapters } from '../entrypoints/sidepanel/adapters.js';
@@ -47,7 +54,7 @@ export function SettingsPage() {
       setAdapterError('');
     } catch (cause) {
       if (request === adapterRead.current)
-        setAdapterError(safeError(cause).message);
+        setAdapterError(userError(safeError(cause)));
     }
   };
   const { live, error, send, refreshLive } = useLiveSnapshot({
@@ -93,34 +100,43 @@ export function SettingsPage() {
     }
   }
   const sections = [
-    { id: 'gateway', label: t('Gateway'), summary: gatewaySummary },
+    {
+      id: 'gateway',
+      icon: 'M9 15l6-6M11 6l2-2a5 5 0 0 1 7 7l-3 3M13 18l-2 2a5 5 0 0 1-7-7l3-3',
+      label: t('Gateway'),
+      summary: gatewaySummary,
+    },
     {
       id: 'appearance',
+      icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 3v18a9 9 0 0 0 0-18',
       label: t('Language and theme'),
       summary:
         (language === 'en' ? 'English' : '简体中文') + ' · ' + themes[theme],
     },
-    { id: 'adapters', label: t('Adapters'), summary: adapterSummary },
-    { id: 'site-access', label: t('Site access'), summary: siteSummary },
-    ...(live?.marketplace
-      ? [
-          {
-            id: 'marketplace',
-            label: t('Marketplace'),
-            summary: live.marketplace.downloadEnabled
-              ? t('Downloads allowed')
-              : t('Downloads off'),
-          },
-        ]
-      : []),
+    {
+      id: 'adapters',
+      icon: 'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3',
+      label: t('Adapters'),
+      summary: adapterSummary,
+    },
+    {
+      id: 'site-access',
+      icon: 'M12 3l8 3v5q0 6-8 10-8-4-8-10V6zM9 12l2 2 4-5',
+      label: t('Site access'),
+      summary: siteSummary,
+    },
     {
       id: 'debug-mode',
+      icon: 'M4 7h5m4 0h7M4 17h10m4 0h2M9 5h4v4H9zM14 15h4v4h-4z',
       label: t('Advanced'),
       summary: live?.debugMode ? t('Debug mode on') : t('Debug mode off'),
     },
   ];
   const active =
-    sections.find((item) => hash === '#section-' + item.id)?.id ?? 'gateway';
+    hash === '#section-marketplace'
+      ? 'debug-mode'
+      : (sections.find((item) => hash === '#section-' + item.id)?.id ??
+        'gateway');
   return (
     <main class="settings-page">
       <header class="global-nav">
@@ -137,11 +153,23 @@ export function SettingsPage() {
               <a
                 key={item.id}
                 class="settings-stat"
+                data-section={item.id}
                 href={'#section-' + item.id}
                 aria-label={item.label}
                 aria-current={active === item.id ? 'page' : undefined}
                 aria-description={item.summary}
               >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d={item.icon} />
+                </svg>
                 <span class="settings-stat-label">{item.label}</span>
                 <span class="settings-stat-value">{item.summary}</span>
               </a>
@@ -155,7 +183,10 @@ export function SettingsPage() {
             </p>
           )}
           {active === 'appearance' && (
-            <section id="section-appearance">
+            <section
+              id="section-appearance"
+              aria-label={t('Language and theme')}
+            >
               <h2>{t('Language and theme')}</h2>
               <label>
                 {t('Language')}
@@ -250,6 +281,112 @@ function OpenSidePanel() {
   );
 }
 
+function TabActivation({
+  snapshot,
+  send,
+}: {
+  snapshot: PanelLiveSnapshot | undefined;
+  send: PanelSend;
+}) {
+  const action = useAction(send);
+  const [pendingMode, setPendingMode] =
+    useState<PanelLiveSnapshot['tabActivation']>();
+  const [modeError, setModeError] = useState('');
+  const sequence = useRef(0);
+  const mode = pendingMode ?? snapshot?.tabActivation ?? 'smart';
+  async function changeMode(next: PanelLiveSnapshot['tabActivation']) {
+    const request = ++sequence.current;
+    setModeError('');
+    setPendingMode(next);
+    try {
+      await send({ method: 'tab_activation.set', mode: next }, (message) => {
+        if (request === sequence.current) setModeError(message);
+      });
+    } finally {
+      if (request === sequence.current) setPendingMode(undefined);
+    }
+  }
+  return (
+    <section id="section-tab-activation" aria-label={t('Tab activation')}>
+      <h2>{t('Tab activation')}</h2>
+      <label>
+        <input
+          type="checkbox"
+          role="switch"
+          disabled={!snapshot || action.busy}
+          checked={snapshot?.aiWindow ?? false}
+          onChange={(event) =>
+            void action.run({
+              method: 'ai_window.set',
+              enabled: event.currentTarget.checked,
+            })
+          }
+        />
+        {t('Use a separate window for new AI tasks')}
+      </label>
+      <p>
+        {t(
+          'Tasks share a window in separate groups. Existing groups stay in place. Manage finished pages in History.',
+        )}
+      </p>
+      {snapshot?.aiWindow && (
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={snapshot.splitWindows}
+            disabled={action.busy}
+            onChange={(event) =>
+              void action.run({
+                method: 'split_windows.set',
+                enabled: event.currentTarget.checked,
+              })
+            }
+          />
+          {t('Separate windows by assistant session')}
+        </label>
+      )}
+      <label>
+        {t('When running tools')}
+        <select
+          disabled={!snapshot}
+          aria-busy={pendingMode !== undefined}
+          value={mode}
+          onChange={(event) => {
+            const next = safeParse(
+              TabActivationSchema,
+              event.currentTarget.value,
+            );
+            if (next.success) void changeMode(next.output);
+          }}
+        >
+          <option value="smart">{t('Smart')}</option>
+          <option value="always">{t('Always activate')}</option>
+          <option value="background">{t('Prefer background')}</option>
+        </select>
+      </label>
+      {modeError && <p role="alert">{modeError}</p>}
+      <p class="activation-explanation">
+        {mode === 'smart'
+          ? t(
+              'Keep read-only tools in the background. Activate tabs for other tools.',
+            )
+          : mode === 'always'
+            ? t('Activate the target tab for every tool call.')
+            : t(
+                'Leave the selected tab unchanged. Some tools may require a visible page.',
+              )}
+      </p>
+      <small>
+        {t(
+          'Only an explicit focus request brings the browser window forward. Sites may open their own tabs.',
+        )}
+      </small>
+      {action.feedback}
+    </section>
+  );
+}
+
 function DebugModeSection({
   snapshot,
   send,
@@ -278,6 +415,20 @@ function DebugModeSection({
         />
         <span>{t('Show developer details')}</span>
       </label>
+      {enabled && snapshot && (
+        <dl class="debug-facts">
+          <dt>AgentTabset</dt>
+          <dd>{chrome.runtime.getManifest().version}</dd>
+          <dt>Gateway</dt>
+          <dd>{snapshot.connection}</dd>
+          <dt>userScripts</dt>
+          <dd>{String(snapshot.userScriptsAvailable)}</dd>
+          <dt>{t('Tasks')}</dt>
+          <dd>{snapshot.tasks.length}</dd>
+          <dt>{t('Tools')}</dt>
+          <dd>{snapshot.tools.length}</dd>
+        </dl>
+      )}
       {action.feedback}
     </section>
   );
@@ -300,6 +451,25 @@ function SettingsSections({
   active: string;
   reloadAdapters: () => Promise<void>;
 }) {
+  const [catalog, setCatalog] = useState<Catalog>();
+  const market = snapshot?.marketplace?.downloadEnabled
+    ? snapshot.marketplace.origin
+    : undefined;
+  useEffect(() => {
+    let activeView = true;
+    if (market && active === 'adapters')
+      void readCatalog(market).then(
+        (value) => {
+          if (activeView) setCatalog(value);
+        },
+        () => {
+          if (activeView) setCatalog(undefined);
+        },
+      );
+    return () => {
+      activeView = false;
+    };
+  }, [market, active]);
   const adapterSend: PanelSend = async (input, onError) => {
     const ok = await send(input, onError);
     if (ok) void reloadAdapters();
@@ -327,30 +497,42 @@ function SettingsSections({
               'Manage the tools available on matching pages. Changes apply to future calls.',
             )}
           </p>
-          {snapshot?.marketplace?.origin ? (
-            <div class="action-row">
-              <button
-                class="ghost"
-                onClick={() => {
-                  const origin = snapshot.marketplace?.origin;
-                  if (origin) void chrome.tabs.create({ url: origin });
-                }}
-              >
-                {t('Browse WebMCP Marketplace')}
-              </button>
-            </div>
-          ) : (
-            snapshot && (
-              <small>
-                {t('No WebMCP Marketplace origin is configured in this build.')}
-              </small>
-            )
-          )}
           {snapshot?.pendingAdapterOffer && (
             <button onClick={() => void openAdapterReview()}>
               {t('Review pending adapter')}
             </button>
           )}
+          {market &&
+            adapters?.map(({ manifest }) => {
+              const entry = catalog?.entries.find(
+                (item) =>
+                  item.kind === 'adapter' &&
+                  item.status === 'active' &&
+                  item.detailPath === '/adapters/' + manifest.id + '/',
+              );
+              const version = entry?.detail?.recommendedVersion;
+              if (
+                !entry ||
+                !version ||
+                compareAdapterVersions(version, manifest.version) <= 0
+              )
+                return null;
+              return (
+                <p key={manifest.id}>
+                  {manifest.name} · {manifest.version} → {version}{' '}
+                  <button
+                    class="ghost"
+                    onClick={() =>
+                      void chrome.tabs.create({
+                        url: market + entry.detailPath,
+                      })
+                    }
+                  >
+                    {t('Review available update')}
+                  </button>
+                </p>
+              );
+            })}
           {adapterError && <p role="alert">{adapterError}</p>}
           {!adapters && !adapterError && <p>{t('Loading adapters…')}</p>}
           <Adapters
@@ -364,15 +546,16 @@ function SettingsSections({
           />
         </section>
       )}
-      {active === 'marketplace' && (
-        <MarketplaceDownload
-          marketplace={snapshot?.marketplace}
-          send={send}
-          refreshLive={refreshLive}
-        />
-      )}
       {active === 'debug-mode' && (
-        <DebugModeSection snapshot={snapshot} send={send} />
+        <>
+          <TabActivation snapshot={snapshot} send={send} />
+          <DebugModeSection snapshot={snapshot} send={send} />
+          <MarketplaceDownload
+            marketplace={snapshot?.marketplace}
+            send={send}
+            refreshLive={refreshLive}
+          />
+        </>
       )}
     </>
   );

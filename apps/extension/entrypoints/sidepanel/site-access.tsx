@@ -1,3 +1,4 @@
+import { userError } from '../../ui/recovery.js';
 import { t } from '../../ui/i18n.js';
 import type { PanelSend } from '../../ui/actions.js';
 import { useEffect, useState } from 'preact/hooks';
@@ -38,10 +39,10 @@ export function SiteAccess({
         }),
       );
       const response = parse(PanelResponseSchema, raw);
-      if (!response.ok) setError(response.error.message);
+      if (!response.ok) setError(userError(response.error, false));
       else setReview(response.siteAccessReview);
     } catch (cause) {
-      setError(safeError(cause).message);
+      setError(userError(safeError(cause), false));
     } finally {
       setBusy(false);
     }

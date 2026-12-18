@@ -3,6 +3,7 @@ import {
   EXTENSION_RESPONSE_MARGIN_MS,
   PROTOCOL_VERSION,
 } from '@agent-tabset/protocol';
+import type { AdapterRepository } from './adapters.js';
 import { ProviderScheduler, RUNTIME_LIMITS } from './scheduler.js';
 import {
   createTask,
@@ -84,6 +85,7 @@ export class TaskRuntime {
     webmcp: WebMcpProvider,
     activity: ActivityLog,
     private readonly progressChanged: () => void = () => {},
+    private readonly adapters?: Pick<AdapterRepository, 'summaries'>,
   ) {
     this.activity = new TaskActivity(activity);
     this.workspace = new TaskWorkspace(
@@ -197,12 +199,60 @@ export class TaskRuntime {
       await this.changeTask(taskId, action);
     });
   }
+  restorePages(taskId: TaskId, pages: string[]): Promise<void> {
+    return this.serial(async () => {
+      const { tasks, session, live } = await this.workspace.reconcile();
+      const task = tasks.find((item) => item.id === taskId);
+      if (task?.state.status !== 'PAUSED')
+        throw new RuntimeFailure('INVALID_ARGUMENT');
+      const members = session.tabs.filter(
+        (t) => t.taskId === taskId && t.membership === 'attached',
+      );
+      let groupId = members[0]?.groupId;
+      const attached = new Set(
+        members.map((t) => live.get(t.tabId)?.url?.split(/[?#]/)[0]),
+      );
+      const missing = [...new Set(pages)].filter((page) => !attached.has(page));
+      if (session.tabs.length + missing.length > MAX_LIST_ITEMS)
+        throw new RuntimeFailure('STORAGE_LIMIT');
+      for (const url of missing) {
+        const tab = await this.browser.open(
+          url,
+          task.owner.client.type,
+          groupId,
+          task.owner.connectionId,
+        );
+        if (session.tabs.some((t) => t.tabId === tab.tabId))
+          throw new RuntimeFailure('TAB_NOT_OWNED');
+        try {
+          const member = createTaskTab(
+            domain(task),
+            task.owner.connectionId,
+            tab.tabId,
+            Math.max(Date.now(), task.updatedAt),
+            'manage_tab',
+          );
+          groupId = tab.groupId;
+          session.tabs.push({ ...member, groupId });
+          await this.repository.saveSession(session);
+        } catch (error) {
+          await this.browser.close(tab.tabId, tab.groupId);
+          throw error;
+        }
+        await this.activity
+          .record('TAB_OPENED', taskId, tab.tabId, undefined, {
+            origin: new URL(url).origin,
+          })
+          .catch(() => {});
+      }
+    });
+  }
   private async changeTask(
     taskId: TaskId,
     action: TaskControlAction,
     owner?: ConnectionId,
     state?: WorkspaceState,
-    nextStep?: string,
+    context?: { nextStep?: string; summary?: string },
   ): Promise<TaskDto> {
     const { tasks, session } = state ?? (await this.workspace.reconcile());
     const index = tasks.findIndex((task) => task.id === taskId);
@@ -227,8 +277,13 @@ export class TaskRuntime {
       )
     )
       throw new RuntimeFailure('INVALID_TASK_TRANSITION', { taskId });
-    if (action === 'resume' && nextStep !== undefined)
-      updated.nextStep = nextStep.trim();
+    if (action === 'resume') {
+      delete updated.summary;
+      if (context?.nextStep !== undefined)
+        updated.nextStep = context.nextStep.trim();
+    }
+    if (action === 'complete' && context?.summary !== undefined)
+      updated.summary = context.summary.trim();
     // Pause/resume invalidate callable handles, including after a partial storage
     // failure. Complete keeps the discovered metadata so the panel can still
     // explain what the task used; the lifecycle guard rejects every tool call.
@@ -369,7 +424,7 @@ export class TaskRuntime {
     if (!tab?.url || tab.groupId !== member?.groupId)
       throw new RuntimeFailure('TAB_NOT_OWNED');
     if (action === 'focus') {
-      await this.browser.focus(tabId, tab.groupId);
+      await this.browser.focus(tabId, tab.groupId, 'explicit');
       return;
     }
     await this.browser.close(tabId, tab.groupId);
@@ -591,6 +646,8 @@ export class TaskRuntime {
     deadlineAt = Date.now() + REQUEST_TIMEOUT_MS - EXTENSION_RESPONSE_MARGIN_MS,
   ): Promise<unknown> {
     if (Date.now() >= deadlineAt) throw new RuntimeFailure('REQUEST_TIMEOUT');
+    if (request.method === 'browser_adapter_list')
+      return { adapters: (await this.adapters?.summaries()) ?? [] };
     const { tasks, session, live } = await this.workspace.reconcile();
     if (signal.aborted) throw cancellationError(signal);
     if (request.method === 'bridge.hello')
@@ -655,7 +712,7 @@ export class TaskRuntime {
             'resume',
             request.connectionId,
             state,
-            request.params.nextStep,
+            request.params,
           ),
         };
       case 'browser_task_complete':
@@ -665,6 +722,7 @@ export class TaskRuntime {
             'complete',
             request.connectionId,
             state,
+            request.params,
           ),
         };
       case 'browser_tab_focus':
@@ -727,6 +785,7 @@ export class TaskRuntime {
           request.params.url,
           task.owner.client.type,
           groupId,
+          task.owner.connectionId,
         );
         const started = task.state.status === 'CREATED';
         try {

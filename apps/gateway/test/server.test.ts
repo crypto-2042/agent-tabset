@@ -98,7 +98,7 @@ describe('MCP gateway', () => {
       expect(descriptions.get('browser_webmcp_call')).toContain(
         'poll browser_tab_list',
       );
-      expect(descriptions.size).toBe(14);
+      expect(descriptions.size).toBe(15);
       expect(descriptions.has('browser_status')).toBe(true);
       expect(parse(JsonObjectSchema, listing[0] as unknown)['name']).toBe(
         'browser_task_create',
@@ -252,7 +252,11 @@ describe('MCP fast acquisition', () => {
         method: 'tools/call',
         params: {
           name: 'browser_task_create',
-          arguments: { title: 'Fast', url: 'https://example.test/' },
+          arguments: {
+            title: 'Fast',
+            url: 'https://example.test/',
+            detail: 'compact',
+          },
         },
       });
       await expect.poll(() => replies.length).toBe(2);
@@ -270,6 +274,7 @@ describe('MCP fast acquisition', () => {
       const text = parse(JsonObjectSchema, content[0])['text'];
       if (typeof text !== 'string') throw new Error('Missing text');
       const payload = parse(JsonObjectSchema, JSON.parse(text));
+      expect(text).not.toContain('inputSchema');
       expect(payload['task']).toMatchObject({ id: task.id });
       expect(payload['tab']).toMatchObject({ tabId: 7 });
       expect(payload['discovery']).toMatchObject({
@@ -304,6 +309,7 @@ describe('MCP fast acquisition', () => {
       if (!Array.isArray(tabContent)) throw new Error('Missing content');
       const tabText = parse(JsonObjectSchema, tabContent[0])['text'];
       if (typeof tabText !== 'string') throw new Error('Missing text');
+      expect(tabText).toContain('inputSchema');
       expect(parse(JsonObjectSchema, JSON.parse(tabText))).toMatchObject({
         tab: { tabId: 7 },
         discovery: { tools: [{ id: tool.id }] },

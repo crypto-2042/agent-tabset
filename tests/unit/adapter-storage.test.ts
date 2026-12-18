@@ -14,6 +14,38 @@ import {
 } from '../../packages/protocol/src/index.js';
 
 describe('adapter persistence and review binding', () => {
+  it('groups verified enabled descriptions by host without exposing tools', async () => {
+    const storage = new MemoryAdapterStorage();
+    const repository = new AdapterRepository(storage);
+    const second = parse(AdapterPackageSchema, {
+      ...adapterPackage,
+      manifest: {
+        ...adapterPackage.manifest,
+        id: 'second-adapter',
+        description: '  Search issues  ',
+        matches: [
+          'http://example.com/*',
+          'https://example.com/*',
+          'https://skip.test/*',
+        ],
+        excludeMatches: ['https://skip.test/*'],
+      },
+    });
+    for (const pack of [adapterPackage, second])
+      await repository.install(
+        pack,
+        (await adapterDigests(pack)).packageDigest,
+      );
+    expect(await repository.summaries()).toEqual([
+      { domain: 'example.com', description: ['Test adapter', 'Search issues'] },
+    ]);
+    await repository.enable(second.manifest.id, false);
+    expect(await repository.summaries()).toEqual([
+      { domain: 'example.com', description: ['Test adapter'] },
+    ]);
+    storage.sources.clear();
+    expect(await repository.summaries()).toEqual([]);
+  });
   it('commits source before metadata and verifies after repository recreation', async () => {
     const storage = new MemoryAdapterStorage();
     const repository = new AdapterRepository(storage);

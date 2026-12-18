@@ -76,7 +76,7 @@ export default defineConfig({
     content_security_policy: {
       // connect-src must permit the loopback bridge and the pairing rendezvous.
       // Narrowing this to ws-only would break pairing by discovery; the exposure is
-      // limited to loopback plus the single configured marketplace origin.
+      // limited to loopback, the default market and custom catalog/package paths.
       extension_pages: marketplaceCsp(offerOrigin),
     },
   },

@@ -1,12 +1,9 @@
+import { recoveryHint, userError } from '../../ui/recovery.js';
 import { countLabel, language, t } from '../../ui/i18n.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { taskControlActions } from '@agent-tabset/domain';
 import type { PauseReason } from '@agent-tabset/domain';
-import type {
-  DiscoveryReason,
-  PanelSnapshot,
-  TaskDto,
-} from '@agent-tabset/protocol';
+import type { PanelSnapshot, TaskDto } from '@agent-tabset/protocol';
 import { ConfirmButton, useAction } from '../../ui/actions.js';
 import type { PanelSend } from '../../ui/actions.js';
 import { Activity } from './activity.js';
@@ -63,20 +60,6 @@ function statusLabel(
   }
 }
 
-const progressReasons: Partial<
-  Record<DiscoveryReason, Parameters<typeof t>[0]>
-> = {
-  HOST_PERMISSION_REQUIRED: 'Site access required',
-  REQUEST_TIMEOUT: 'Timed out',
-  REQUEST_CANCELLED: 'Cancelled',
-  WEBMCP_TOOL_NOT_FOUND: 'Tool is no longer available on this page',
-  WEBMCP_UNAVAILABLE: 'Browser tools are unavailable on this page',
-  UNSUPPORTED_SITE: 'This page has no supported tools',
-  ADAPTER_DISABLED: 'Matching adapter is disabled',
-  USER_SCRIPTS_UNAVAILABLE: 'Enable Allow User Scripts to use the adapter',
-  NO_TOOLS: 'No tools found',
-};
-
 function readableToolName(name: string): string {
   const label = name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -97,35 +80,69 @@ function relative(timestamp: number, now: number): string {
   return `${Math.floor(hours / 24)}${t('d ago')}`;
 }
 
-function renderBasicStep(step: BasicStep, multiPage: boolean, debug: boolean) {
-  switch (step.kind) {
-    case 'open_page': {
-      const showTag = multiPage || (!step.site && !step.title);
-      return (
-        <li key={step.id} class="task-step">
-          <span>
-            {t('Opened')}
-            {showTag && <span class="task-step-tag">{step.pageTag}</span>}
-            {showTag && (step.site || step.title) ? ' ' : ''}
-            {step.site && <strong>{step.site}</strong>}
-            {step.site && step.title ? ` · ${step.title}` : ''}
-            {!step.site && step.title && <strong>{step.title}</strong>}
-          </span>
-        </li>
-      );
+type PageAction = Exclude<BasicStep, { kind: 'open_page' | 'task_state' }>;
+
+function renderSteps(
+  steps: BasicStep[],
+  multiPage: boolean,
+  debug: boolean,
+  compact: boolean,
+) {
+  const rows = [];
+  let group: { tag: string; children: PageAction[] } | undefined;
+  for (const step of steps) {
+    if (!multiPage || step.kind === 'task_state' || !step.pageTag) {
+      group = undefined;
+      rows.push({ step, children: [] });
+    } else if (step.kind === 'open_page' || group?.tag !== step.pageTag) {
+      const children = step.kind === 'open_page' ? [] : [step];
+      group = { tag: step.pageTag, children };
+      rows.push({ step, children });
+    } else {
+      group.children.push(step);
     }
+  }
+  return rows.map(({ step, children }) => {
+    if (step.kind !== 'open_page' && !children.length)
+      return renderBasicStep(step, debug, compact);
+    const opened = step.kind === 'open_page';
+    const title = opened ? step.title : undefined;
+    const site = 'site' in step ? step.site : undefined;
+    const showSite = site && !(compact && title);
+    return (
+      <li key={step.id} class="task-step">
+        {opened && t('Opened')}{' '}
+        {(multiPage || (!site && !title)) && 'pageTag' in step && (
+          <span class="task-step-tag">{step.pageTag}</span>
+        )}{' '}
+        {showSite && <strong>{site}</strong>}
+        {showSite && title ? ` · ${title}` : ''}
+        {!showSite && title && <strong>{title}</strong>}
+        {children.length > 0 && (
+          <ol class="page-steps">
+            {children.map((child) => renderBasicStep(child, debug, compact))}
+          </ol>
+        )}
+      </li>
+    );
+  });
+}
+
+function renderBasicStep(
+  step: Exclude<BasicStep, { kind: 'open_page' }>,
+  debug: boolean,
+  compact: boolean,
+) {
+  switch (step.kind) {
     case 'tool_call': {
       const argText =
         debug && step.args.length ? formatArgEntries(step.args) : '';
       return (
-        <li key={step.id} class="task-step">
+        <li key={step.id} class="task-step" data-outcome={step.status}>
           <span>
-            {multiPage && step.pageTag && (
-              <>
-                <span class="task-step-tag">{step.pageTag}</span>{' '}
-              </>
+            {step.site && !compact && (
+              <span class="task-step-site">{step.site} · </span>
             )}
-            {step.site && <span class="task-step-site">{step.site} · </span>}
             {debug ? (
               <>
                 {t('Called')} <code>{step.toolName}</code>
@@ -134,30 +151,34 @@ function renderBasicStep(step: BasicStep, multiPage: boolean, debug: boolean) {
               readableToolName(step.toolName)
             )}
             {argText && <span class="task-step-args"> ({argText})</span>}
-            {step.status === 'running' && (
-              <span class="task-step-meta"> {t('· started')}</span>
-            )}
-            {step.status === 'failed' && (
-              <span class="task-step-meta">
-                {' · '}
-                {step.errorCode
-                  ? t(progressReasons[step.errorCode] ?? 'Failed')
-                  : t('Failed')}
-                {debug && step.errorCode ? ` (${step.errorCode})` : ''}
+          </span>
+          <div class="step-tags">
+            <span class="tag step-result">
+              {step.status === 'running'
+                ? t('Running')
+                : step.status === 'failed'
+                  ? t('Failed')
+                  : t('Succeeded')}
+            </span>
+            {step.risk && (
+              <span class="tag" data-risk={step.risk}>
+                {step.risk === 'READ'
+                  ? t('Read-only')
+                  : step.risk === 'WRITE'
+                    ? t('Write')
+                    : t('Consequential')}
               </span>
             )}
-            {!debug && step.status === 'completed' && (
-              <span> {t('· succeeded')}</span>
+            {step.durationMs !== undefined && (
+              <span class="tag">{formatDuration(step.durationMs)}</span>
             )}
-            {debug &&
-              step.status === 'completed' &&
-              step.durationMs !== undefined && (
-                <span class="task-step-meta">
-                  {' · '}
-                  {formatDuration(step.durationMs)}
-                </span>
-              )}
-          </span>
+          </div>
+          {step.status === 'failed' && step.errorCode && (
+            <span class="task-step-meta">
+              {recoveryHint(step.errorCode)}
+              {debug ? ` (${step.errorCode})` : ''}
+            </span>
+          )}
         </li>
       );
     }
@@ -168,13 +189,19 @@ function renderBasicStep(step: BasicStep, multiPage: boolean, debug: boolean) {
         : step.toolCount
           ? `${t('Discovered')} ${countLabel(step.toolCount, 'tool')}`
           : reason
-            ? t(progressReasons[reason] ?? 'Could not discover tools')
+            ? recoveryHint(reason)
             : t('No tools found');
       return (
         <li key={step.id} class="task-step">
           <span>
-            {step.site ? `${step.site} · ` : ''}
+            {!compact && step.site ? `${step.site} · ` : ''}
             {label}
+            {step.durationMs !== undefined && (
+              <>
+                {' '}
+                <span class="tag">{formatDuration(step.durationMs)}</span>
+              </>
+            )}
           </span>
         </li>
       );
@@ -184,13 +211,7 @@ function renderBasicStep(step: BasicStep, multiPage: boolean, debug: boolean) {
         <li key={step.id} class="task-step task-step-muted">
           <span>
             {step.action === 'closed' ? t('Closed') : t('Detached')}
-            {step.pageTag && (
-              <>
-                <span class="task-step-tag">{step.pageTag}</span>
-                {step.site ? ' ' : ''}
-              </>
-            )}
-            {step.site ?? (!step.pageTag ? 'tab' : '')}
+            {!compact && step.site ? ' ' + step.site : ''}
           </span>
         </li>
       );
@@ -238,6 +259,7 @@ export function TaskCard({
   debug,
   now,
   compact,
+  saved,
   revealFinished = false,
   indexed,
 }: {
@@ -254,19 +276,16 @@ export function TaskCard({
   debug: boolean;
   now: number;
   compact: boolean;
+  saved?: string[] | undefined;
   revealFinished?: boolean;
   indexed?: IndexedTaskData;
 }) {
   const action = useAction(send);
   const { run, busy } = action;
   const [expanded, setExpanded] = useState(revealFinished);
-  const [open, setOpen] = useState(revealFinished);
   const developerDetails = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    if (revealFinished) {
-      setOpen(true);
-      setExpanded(true);
-    }
+    if (revealFinished) setExpanded(true);
   }, [revealFinished]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => {
@@ -274,10 +293,9 @@ export function TaskCard({
     const timer = setTimeout(() => setConfirmDelete(false), 3000);
     return () => clearTimeout(timer);
   }, [confirmDelete]);
-  const toggleCompact = () => {
-    const next = !open;
-    setOpen(next);
-    if (next) setExpanded(true);
+  const toggleDetails = () => {
+    setConfirmDelete(false);
+    setExpanded(!expanded);
   };
 
   const tabs =
@@ -320,6 +338,34 @@ export function TaskCard({
       language,
     ],
   );
+  const [notice, setNotice] = useState('');
+  const currentPages = [
+    ...new Set(
+      attached.flatMap((tab) => {
+        const raw = descriptions.get(tab.tabId)?.url;
+        if (!raw) return [];
+        const url = new URL(raw);
+        return url.protocol === 'https:' || url.protocol === 'http:'
+          ? [url.origin + url.pathname]
+          : [];
+      }),
+    ),
+  ];
+  const pages =
+    saved ??
+    (currentPages.length
+      ? currentPages
+      : [
+          ...new Set(
+            taskEvents.flatMap((event) =>
+              event.type === 'TAB_OPENED' && event.origin
+                ? [event.origin + '/']
+                : [],
+            ),
+          ),
+        ]);
+  const missing = pages.filter((page) => !currentPages.includes(page));
+  const key = 'workspace:' + task.id;
   const lastActivity =
     indexed?.lastActivity ??
     taskEvents.reduce(
@@ -358,13 +404,12 @@ export function TaskCard({
     blocked: blockedPages.length > 0,
     active: Boolean(progress),
   });
-  const controls = taskControlActions(task.state.status).filter(
-    (control) =>
-      control !== 'resume' ||
-      (attached.length > 0 &&
-        (task.state.status !== 'COMPLETED' || !disconnected)),
-  );
-  const showPages = tabs.length > 0;
+  const controls = taskControlActions(task.state.status);
+  const toggleAction = controls.includes('pause')
+    ? 'pause'
+    : task.state.status === 'PAUSED' && attached.length
+      ? 'resume'
+      : undefined;
   const controlVersion = `${task.updatedAt}:${task.title}:${task.state.status}:${task.owner.connectionId}:${hidden}`;
   const isTerminal =
     task.state.status === 'COMPLETED' || task.state.status === 'FAILED';
@@ -376,6 +421,16 @@ export function TaskCard({
         : latest,
     undefined,
   );
+  const steps = compact
+    ? trace.steps.filter(
+        (step) =>
+          step.kind !== 'task_state' &&
+          (debug ||
+            step === latestStep ||
+            step.kind !== 'discovery' ||
+            !step.toolCount),
+      )
+    : trace.steps;
   const market = snapshot.marketplace?.origin;
   const missingTools =
     latestStep?.kind === 'discovery' &&
@@ -394,10 +449,14 @@ export function TaskCard({
     : undefined;
 
   return (
-    <article hidden={hidden} id={`task-${task.id}`}>
+    <article
+      hidden={hidden}
+      id={`task-${task.id}`}
+      class={compact ? 'finished-task' : undefined}
+    >
       <div
         class={compact ? 'task-heading task-heading-compact' : 'task-heading'}
-        onClick={compact ? toggleCompact : undefined}
+        onClick={compact ? toggleDetails : undefined}
       >
         <span
           class="agent-icon"
@@ -408,43 +467,75 @@ export function TaskCard({
         >
           <AgentIcon kind={agentKind(task)} />
         </span>
-        <h3>{task.title}</h3>
-        {compact && (
-          <small class="task-summary-time">
-            {status.text} · {relative(task.updatedAt, now)}
-          </small>
-        )}
+        <div class="task-title">
+          <h3>{task.title}</h3>
+          {saved && <small>{t('Pinned')}</small>}
+          {compact && (
+            <small class="task-summary-time">
+              <span data-state={task.state.status}>{status.text}</span> ·{' '}
+              {agent} · {relative(task.updatedAt, now)}
+              {trace.taskDurationMs > 0 &&
+                ` · ${t('Duration')} ${formatDuration(trace.taskDurationMs)}`}
+            </small>
+          )}
+        </div>
         {compact && (
           <button
             type="button"
             id={`task-summary-${task.id}`}
             class="task-expand"
-            aria-label={open ? t('Hide task details') : t('Show task details')}
-            aria-expanded={open}
+            aria-label={
+              expanded ? t('Hide task details') : t('Show task details')
+            }
+            aria-controls={`details-${task.id}`}
+            aria-expanded={expanded}
             onClick={(event) => {
               event.stopPropagation();
-              toggleCompact();
+              toggleDetails();
             }}
           >
-            {open ? '▾' : '▸'}
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="m5 3 5 5-5 5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
         )}
       </div>
-      <div class="task-body" hidden={compact && !open}>
-        <p class="task-meta">
-          {!compact && (
+      {compact && task.state.status === 'COMPLETED' && task.summary && (
+        <section
+          class="task-result"
+          aria-label={t('Assistant summary')}
+          data-expanded={expanded}
+        >
+          <strong>{t('Assistant summary')}</strong>
+          <p>{task.summary}</p>
+        </section>
+      )}
+      <div class="task-body" hidden={compact && !expanded}>
+        {!compact && (
+          <p class="task-meta">
             <span class={`task-status ${status.tone}`}>{status.text}</span>
-          )}
-          <span class="task-last-activity">
-            {historyIncomplete && taskEvents.length === 0
-              ? t('Browser history incomplete')
-              : `${historyIncomplete ? t('Last recorded activity') : t('Last activity')} ${relative(lastActivity, now)}`}
-            {statusPagesCount > 0 &&
-              ` · ${countLabel(statusPagesCount, 'open page')}`}
-            {trace.invokedToolCount > 0 &&
-              ` · ${countLabel(trace.invokedToolCount, 'tool')}${historyIncomplete ? ' ' + t('in loaded history') : ''}`}
-          </span>
-        </p>
+            <span class="task-last-activity">
+              {!disconnected && <>{agent} · </>}
+              {debug && historyIncomplete
+                ? taskEvents.length === 0
+                  ? t('Browser history incomplete')
+                  : `${t('Last recorded activity')} ${relative(lastActivity, now)}`
+                : relative(lastActivity, now)}
+              {statusPagesCount > 0 &&
+                ` · ${countLabel(statusPagesCount, 'open page')}`}
+              {trace.invokedToolCount > 0 &&
+                (debug || !historyIncomplete) &&
+                ` · ${countLabel(trace.invokedToolCount, 'tool')}${historyIncomplete ? ' ' + t('in loaded history') : ''}`}
+            </span>
+          </p>
+        )}
         {!isTerminal &&
           blockedPages.map(
             (issue) =>
@@ -454,16 +545,19 @@ export function TaskCard({
                 </div>
               ),
           )}
-        {expanded && (
-          <p>
+        {debug && !compact && expanded && (
+          <p class="debug-meta">
             {attached.length} {t('attached tabs ·')} {completedCalls}{' '}
             {t('completed calls in loaded history')}
           </p>
         )}
-        {task.description && <p>{task.description}</p>}
-        {task.nextStep && (
+        {!compact && task.description && (expanded || !task.nextStep) && (
+          <p>{task.description}</p>
+        )}
+        {!compact && task.nextStep && (
           <p class="task-next-step">
-            <strong>{t('Agent’s next step')}</strong> · {task.nextStep}
+            <strong>{t('Agent’s next step')}</strong>{' '}
+            <span>{task.nextStep}</span>
           </p>
         )}
         {!compact &&
@@ -485,7 +579,7 @@ export function TaskCard({
               latestStep.code === 'HOST_PERMISSION_REQUIRED'
             ) && (
               <ol class="task-steps" aria-label={t('Latest progress')}>
-                {renderBasicStep(latestStep, false, false)}
+                {renderSteps([latestStep], false, false, false)}
               </ol>
             )
           ))}
@@ -510,46 +604,44 @@ export function TaskCard({
           <p>{t(pauseExplanation[task.state.reason])}</p>
         )}
 
-        {controls.length > 0 && (
-          <div class="task-actions" aria-label={t('Task controls')}>
-            {controls.map((control) => {
-              const label = {
-                pause: t('Pause'),
-                resume: t('Resume'),
-                complete: t('Complete'),
-              }[control];
-              const perform = () => {
-                void action.run({
-                  method: 'task.control',
-                  taskId: task.id,
-                  action: control,
-                });
-              };
-              const primary =
-                blockedPages.length === 0 &&
-                (control === 'pause' || control === 'resume');
-              return control === 'complete' ? (
-                <ConfirmButton
-                  key={control}
-                  label={label}
-                  version={controlVersion}
-                  disabled={action.busy}
-                  description={t('Open browser tabs will be kept.')}
-                  onConfirm={perform}
-                />
-              ) : (
-                <button
-                  key={control}
-                  class={primary ? 'primary' : ''}
-                  disabled={action.busy}
-                  onClick={perform}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+        {task.state.status === 'FAILED' && (
+          <p role="alert">{userError(task.state.error, debug)}</p>
         )}
+        {!compact && disconnected && (
+          <button
+            class="link-button"
+            onClick={() =>
+              void chrome.tabs.create({
+                url: chrome.runtime.getURL('options.html#section-gateway'),
+              })
+            }
+          >
+            {t('Open Gateway settings')}
+          </button>
+        )}
+        {!compact &&
+          !progress &&
+          latestStep?.kind === 'tool_call' &&
+          latestStep.status === 'failed' &&
+          (latestStep.errorCode === 'OUTCOME_UNKNOWN' ||
+            latestStep.errorCode === 'REQUEST_TIMEOUT' ||
+            latestStep.errorCode === 'RESPONSE_TOO_LARGE') &&
+          attached.some((tab) => tab.tabId === latestStep.tabId) && (
+            <button
+              class="ghost"
+              disabled={busy}
+              onClick={() => {
+                void run({
+                  method: 'tab.control',
+                  taskId: task.id,
+                  tabId: latestStep.tabId,
+                  action: 'focus',
+                });
+              }}
+            >
+              {t('Open page to check the result')}
+            </button>
+          )}
         {action.feedback}
 
         {task.state.status === 'PAUSED' &&
@@ -558,15 +650,38 @@ export function TaskCard({
             <p>{t('No open tabs remain to resume this task.')}</p>
           )}
 
-        <button
-          class="link-button"
-          aria-expanded={expanded}
-          aria-controls={`details-${task.id}`}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? t('Hide details') : t('Task details')}
-        </button>
-        {debug && (
+        {!compact && (
+          <div class="task-actions" aria-label={t('Task controls')}>
+            {toggleAction && (
+              <button
+                class={
+                  toggleAction === 'resume' && !blockedPages.length
+                    ? 'primary'
+                    : ''
+                }
+                disabled={busy}
+                onClick={() => {
+                  void run({
+                    method: 'task.control',
+                    taskId: task.id,
+                    action: toggleAction,
+                  });
+                }}
+              >
+                {toggleAction === 'pause' ? t('Pause') : t('Resume')}
+              </button>
+            )}
+            <button
+              class="link-button"
+              aria-expanded={expanded}
+              aria-controls={`details-${task.id}`}
+              onClick={toggleDetails}
+            >
+              {expanded ? t('Hide details') : t('Task details')}
+            </button>
+          </div>
+        )}
+        {debug && !compact && (
           <button
             class="link-button task-activity-link"
             type="button"
@@ -586,129 +701,261 @@ export function TaskCard({
           </button>
         )}
         <div id={`details-${task.id}`} hidden={!expanded}>
-          <section aria-label={t('Task overview')}>
-            <p class="task-detail-meta">
-              {t('Created')} {relative(task.createdAt, now)} · {agent}
-              {isTerminal && trace.taskDurationMs > 0
-                ? ` · ${formatDuration(trace.taskDurationMs)}`
-                : ''}
-            </p>
-            {isTerminal && latestStep && (
-              <ol class="task-steps" aria-label={t('Last browser activity')}>
-                {renderBasicStep(latestStep, false, false)}
+          {expanded && !compact && (
+            <details class="workspace-actions">
+              <summary>{t('Save or restore workspace')}</summary>
+              <p>
+                {t(
+                  'Review paths before saving locally. Queries and fragments are removed.',
+                )}
+              </p>
+              {!saved && !currentPages.length && (
+                <p>{t('Only recorded site home pages are available.')}</p>
+              )}
+              <ol>
+                {pages.map((page) => (
+                  <li key={page}>{page}</li>
+                ))}
               </ol>
-            )}
-            {isTerminal && historyIncomplete && !latestStep && (
-              <small>{t('Browser history for this task is incomplete.')}</small>
-            )}
-            {isTerminal && attached.length === 0 && (
-              <p>{t('No open tabs remain.')}</p>
+              <button
+                class="ghost"
+                disabled={!saved && pages.length > 20}
+                onClick={() => {
+                  void (
+                    saved
+                      ? chrome.storage.local.remove(key)
+                      : chrome.storage.local.set({ [key]: pages })
+                  ).catch(() => setNotice(t('Could not save workspace')));
+                }}
+              >
+                {saved ? t('Unpin and forget pages') : t('Pin and save pages')}
+              </button>
+              {task.state.status === 'PAUSED' &&
+                missing.length > 0 &&
+                missing.length <= 20 && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          t('Open missing pages in this paused task?') +
+                            '\n' +
+                            missing.join('\n'),
+                        )
+                      )
+                        void run({
+                          method: 'workspace.restore',
+                          taskId: task.id,
+                          pages: missing,
+                        });
+                    }}
+                  >
+                    {t('Restore missing pages')} ({missing.length})
+                  </button>
+                )}
+              <button
+                class="ghost"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(
+                      t(
+                        'Create a new task with these pages and plan. Ask before acting.',
+                      ) +
+                        '\n' +
+                        JSON.stringify({
+                          title: task.title,
+                          plan: task.plan,
+                          pages,
+                        }),
+                    )
+                    .then(
+                      () => setNotice(t('Template copied')),
+                      () => setNotice(t('Copy failed')),
+                    )
+                }
+              >
+                {t('Copy task template')}
+              </button>
+              {notice && <p role="status">{notice}</p>}
+            </details>
+          )}
+          <section aria-label={t('Task overview')}>
+            {compact ? (
+              task.description &&
+              task.description !== task.title && (
+                <p class="finished-description">{task.description}</p>
+              )
+            ) : (
+              <p class="task-detail-meta">
+                {t('Created')} {relative(task.createdAt, now)} · {agent}
+              </p>
             )}
             {task.state.status === 'CREATED' && tabs.length === 0 && (
               <p>
                 {t('No pages yet. Ask the agent to open a page in this task.')}
               </p>
             )}
-          </section>
-          {showPages && (
-            <section aria-label={t('Task pages')}>
-              <h4>{t('Pages')}</h4>
-              <ul class="task-pages">
-                {tabs.map((member) => {
-                  const detail = descriptions.get(member.tabId);
-                  const pageInfo = trace.pagesByTabId.get(member.tabId);
-                  const label =
-                    pageInfo?.title ??
-                    detail?.title ??
-                    pageInfo?.site ??
-                    (hostOf(detail?.url) || undefined) ??
-                    t('Unnamed page');
-                  return (
-                    <li key={member.tabId}>
-                      <div class="task-page-title">
-                        {pageInfo && (
-                          <>
-                            <span class="task-step-tag">
-                              {pageInfo.tag}
-                            </span>{' '}
-                          </>
+            {!compact && tabs.length > 0 && (
+              <section aria-label={t('Task pages')}>
+                <h4>{t('Pages')}</h4>
+                <ul class="task-pages">
+                  {tabs.map((member) => {
+                    const detail = descriptions.get(member.tabId);
+                    const pageInfo = trace.pagesByTabId.get(member.tabId);
+                    const label =
+                      pageInfo?.title ??
+                      detail?.title ??
+                      pageInfo?.site ??
+                      (hostOf(detail?.url) || undefined) ??
+                      t('Unnamed page');
+                    return (
+                      <li key={member.tabId}>
+                        <div class="task-page-title">
+                          {pageInfo && (
+                            <>
+                              <span class="task-step-tag">
+                                {pageInfo.tag}
+                              </span>{' '}
+                            </>
+                          )}
+                          {label} ·{' '}
+                          {debug
+                            ? member.membership
+                            : member.membership === 'attached'
+                              ? t('In workspace')
+                              : t('Moved out of workspace')}
+                        </div>
+                        {debug ? (
+                          <small>{detail?.url ?? pageInfo?.site ?? ''}</small>
+                        ) : (
+                          detail?.url &&
+                          hostOf(detail.url) !== label && (
+                            <small>{hostOf(detail.url)}</small>
+                          )
                         )}
-                        {label} ·{' '}
-                        {debug
-                          ? member.membership
-                          : member.membership === 'attached'
-                            ? t('In workspace')
-                            : t('Moved out of workspace')}
-                      </div>
-                      {debug ? (
-                        <small>{detail?.url ?? pageInfo?.site ?? ''}</small>
-                      ) : (
-                        detail?.url &&
-                        hostOf(detail.url) !== label && (
-                          <small>{hostOf(detail.url)}</small>
-                        )
-                      )}
-                      {member.membership === 'attached' &&
-                        (task.state.status === 'RUNNING' ||
-                          task.state.status === 'PAUSED') && (
-                          <div class="action-row">
-                            {(['focus', 'close'] as const).map((control) => (
-                              <button
-                                disabled={busy}
-                                key={control}
-                                onClick={() => {
-                                  void run({
-                                    method: 'tab.control',
-                                    taskId: task.id,
-                                    tabId: member.tabId,
-                                    action: control,
-                                  });
-                                }}
-                              >
-                                {control === 'focus'
-                                  ? t('Focus tab')
-                                  : t('Close tab')}
-                              </button>
-                            ))}
-                          </div>
-                        )}
+                        {member.membership === 'attached' &&
+                          (task.state.status === 'RUNNING' ||
+                            task.state.status === 'PAUSED') && (
+                            <div class="action-row">
+                              {(['focus', 'close'] as const).map((control) => (
+                                <button
+                                  disabled={busy}
+                                  key={control}
+                                  onClick={() => {
+                                    void run({
+                                      method: 'tab.control',
+                                      taskId: task.id,
+                                      tabId: member.tabId,
+                                      action: control,
+                                    });
+                                  }}
+                                >
+                                  {control === 'focus'
+                                    ? t('Focus tab')
+                                    : t('Close tab')}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {task.plan?.length ? (
+              <section aria-label={t('Plan')}>
+                <h4>{t('Plan')}</h4>
+                {!compact && (
+                  <small>
+                    {t(
+                      'Provided by the agent. Steps below show recorded browser activity.',
+                    )}
+                  </small>
+                )}
+                <ol class="task-plan">
+                  {task.plan.map((step, index) => (
+                    <li key={`${index}-${step}`}>{step}</li>
+                  ))}
+                </ol>
+              </section>
+            ) : null}
+
+            {(compact || steps.length > 0) && (
+              <section aria-label={t('Execution steps')}>
+                <h4>{t('Execution steps')}</h4>
+                {steps.length > 0 && (
+                  <ol
+                    class={
+                      compact && !debug
+                        ? 'task-steps history-timeline'
+                        : 'task-steps'
+                    }
+                  >
+                    {renderSteps(
+                      steps,
+                      trace.pagesUsedCount > 1,
+                      debug,
+                      compact && !debug,
+                    )}
+                  </ol>
+                )}
+                {!steps.length && !historyIncomplete && (
+                  <small>{t('No browser steps recorded.')}</small>
+                )}
+                {historyIncomplete && (
+                  <small>
+                    {t('Steps reflect the activity loaded for this task.')}
+                  </small>
+                )}
+                {compact && activityMore && !debug && (
+                  <button
+                    class="link-button"
+                    disabled={loadingActivity}
+                    onClick={activityMore}
+                  >
+                    {t('Load older activity')}
+                  </button>
+                )}
+                {compact && activityError && !debug && (
+                  <p role="alert">{activityError}</p>
+                )}
+              </section>
+            )}
+            {compact && trace.pagesUsedCount > 1 && (
+              <section aria-label={t('Task pages')}>
+                <h4>{t('Pages')}</h4>
+                <ul class="finished-pages">
+                  {[...trace.pagesByTabId.values()].map((page) => (
+                    <li key={page.tabId}>
+                      <span class="task-step-tag">{page.tag}</span>
+                      <span>
+                        {page.title ?? page.site ?? t('Unnamed page')}
+                        {page.title && page.site && <small>{page.site}</small>}
+                      </span>
                     </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {task.plan?.length ? (
-            <section aria-label={t('Plan')}>
-              <h4>{t('Plan')}</h4>
-              <small>
-                {t(
-                  'Provided by the agent. Steps below show recorded browser activity.',
-                )}
-              </small>
-              <ol class="task-plan">
-                {task.plan.map((step, index) => (
-                  <li key={`${index}-${step}`}>{step}</li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
-
-          {trace.steps.length > 0 && (
-            <section aria-label={t('Execution steps')}>
-              <h4>{t('Steps')}</h4>
-              {historyIncomplete && (
-                <small>
-                  {t('Steps reflect the activity loaded for this task.')}
-                </small>
-              )}
-              <ol class="task-steps">
-                {trace.steps.map((step) =>
-                  renderBasicStep(step, trace.pagesUsedCount > 1, debug),
-                )}
-              </ol>
-            </section>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </section>
+          {expanded && controls.includes('complete') && (
+            <div class="task-finish">
+              <ConfirmButton
+                label={t('Complete')}
+                version={controlVersion}
+                disabled={busy}
+                description={t('Open browser tabs will be kept.')}
+                onConfirm={() => {
+                  void run({
+                    method: 'task.control',
+                    taskId: task.id,
+                    action: 'complete',
+                  });
+                }}
+              />
+            </div>
           )}
 
           {debug && (
@@ -753,6 +1000,8 @@ export function TaskCard({
                 </small>
                 <small class="debug-meta">
                   {t('Task ID:')} {task.id}
+                  <br />
+                  connectionId {task.owner.connectionId}
                 </small>
               </section>
               <Activity
@@ -768,7 +1017,7 @@ export function TaskCard({
             </details>
           )}
         </div>
-        <div class="task-danger">
+        <div class="task-danger" hidden={!expanded}>
           {confirmDelete ? (
             <>
               <div class="task-danger-actions">

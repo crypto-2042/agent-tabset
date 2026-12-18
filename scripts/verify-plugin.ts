@@ -50,7 +50,7 @@ try {
   proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   const tools = (await rpc(2, 'tools/list', {}))['tools'];
   assert(Array.isArray(tools));
-  assert.equal(tools.length, 14);
+  assert.equal(tools.length, 15);
   const content = (
     await rpc(3, 'tools/call', { name: 'browser_status', arguments: {} })
   )['content'];
@@ -61,7 +61,13 @@ try {
   assert.equal(status['state'], 'unpaired');
   assert.equal(status['ready'], false);
   assert.equal(status['nextAction'], 'CONNECT_IN_SETTINGS');
-  console.log('Plugin stdio OK, 14 tools, fresh profile awaiting connection');
+  const listing = await rpc(4, 'tools/call', {
+    name: 'browser_adapter_list',
+    arguments: {},
+  });
+  assert.equal(listing['isError'], true);
+  assert.match(JSON.stringify(listing), /GATEWAY_REVIEW_REQUIRED/);
+  console.log('Plugin stdio OK, 15 tools, fresh profile awaiting connection');
 } finally {
   proc.stdin.end();
   await done;

@@ -14,6 +14,8 @@ import type { GatewayId } from '@agent-tabset/domain';
 import type { GatewayRepository } from './gateways.js';
 
 export interface BridgePeer {
+  retryState?(): GatewayConnection['retry'];
+  readonly socketOpen: boolean;
   status: 'connecting' | 'connected' | 'error';
   identity(): ActiveConnection | undefined;
   reconnect(): Promise<void>;
@@ -58,6 +60,13 @@ export class BridgeManager {
       this.initialized = true;
     });
   }
+  diagnosticStatus() {
+    if (this.status === 'error') return 'error';
+    const current = this.peers.values().next().value;
+    if (!current) return 'unpaired';
+    if (current.peer.identity()) return 'authenticated';
+    return current.peer.socketOpen ? 'waiting' : 'offline';
+  }
   connections(): GatewayConnection[] {
     return [...this.peers.values()].map(({ profile, peer }) => {
       const connection = peer.identity();
@@ -65,6 +74,7 @@ export class BridgeManager {
         gatewayId: profile.id,
         port: profile.settings.port,
         status: peer.status,
+        ...(peer.retryState?.() ? { retry: peer.retryState() } : {}),
         ...(connection ? { connection } : {}),
       });
     });

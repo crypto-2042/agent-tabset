@@ -1,8 +1,12 @@
+import { userError } from '../../ui/recovery.js';
+import { SettingsIcon } from '../../ui/settings-icon.js';
 import { t, watchAppearance } from '../../ui/i18n.js';
 import { readPage } from '../../ui/panel-read.js';
 import { PanelRefresh } from '../../ui/panel-refresh.js';
 import { subscribeToPanelUpdates } from '../../ui/panel-updates.js';
 import {
+  WorkspacePagesSchema,
+  safeParse,
   MAX_LIST_ITEMS,
   MAX_TRACE_EVENTS,
   RuntimeFailure,
@@ -22,13 +26,6 @@ import {
 } from '@agent-tabset/protocol';
 import type { PanelSnapshot } from '@agent-tabset/protocol';
 import '../../ui/style.css';
-
-const connectionLabels = {
-  unpaired: 'Browser link not paired',
-  connecting: 'Connecting browser link',
-  connected: 'Browser link connected',
-  error: 'Browser link error',
-} satisfies Record<PanelSnapshot['connection'], Parameters<typeof t>[0]>;
 
 function openSettings() {
   void chrome.runtime.openOptionsPage();
@@ -107,16 +104,26 @@ function Panel() {
       if (reading) {
         if (serial >= applied.current) {
           applied.current = serial;
-          setSnapshotError(response.error.message);
+          setSnapshotError(
+            userError(response.error, currentSnapshot.current?.debugMode),
+          );
         }
-      } else onError?.(response.error.message);
+      } else
+        onError?.(
+          userError(response.error, currentSnapshot.current?.debugMode),
+        );
     } catch (cause) {
       if (reading) {
         if (serial >= applied.current) {
           applied.current = serial;
-          setSnapshotError(safeError(cause).message);
+          setSnapshotError(
+            userError(safeError(cause), currentSnapshot.current?.debugMode),
+          );
         }
-      } else onError?.(safeError(cause).message);
+      } else
+        onError?.(
+          userError(safeError(cause), currentSnapshot.current?.debugMode),
+        );
     }
     return false;
   };
@@ -145,7 +152,9 @@ function Panel() {
     const live = pages[sections.indexOf('live')];
     if (live?.status === 'rejected') {
       setOversized(safeError(live.reason).code === 'RESPONSE_TOO_LARGE');
-      setSnapshotError(safeError(live.reason).message);
+      setSnapshotError(
+        userError(safeError(live.reason), currentSnapshot.current?.debugMode),
+      );
     } else if (live?.value.section === 'live') {
       setOversized(false);
       next = {
@@ -159,7 +168,7 @@ function Panel() {
       if (result.status === 'rejected') {
         if (sections[index] === 'activity')
           setActivityError(
-            `${t('Activity refresh')}: ${safeError(result.reason).message}`,
+            `${t('Activity refresh')}: ${userError(safeError(result.reason), next?.debugMode)}`,
           );
         continue;
       }
@@ -210,7 +219,9 @@ function Panel() {
       setSnapshot(next);
       setActivityCursor(page.data.nextCursor);
     } catch (cause) {
-      setActivityError(safeError(cause).message);
+      setActivityError(
+        userError(safeError(cause), currentSnapshot.current?.debugMode),
+      );
       activityRevision.current = '';
       void refreshRef.current?.request(['activity']);
     } finally {
@@ -226,10 +237,40 @@ function Panel() {
   const isFinished = (task: PanelSnapshot['tasks'][number]) =>
     task.state.status === 'COMPLETED' || task.state.status === 'FAILED';
   const tasks = snapshot?.tasks ?? [];
+  const [saved, setSaved] = useState<Map<string, string[]>>(new Map());
+  const ids = tasks.map((task) => task.id).join(',');
+  useEffect(() => {
+    if (!ids) return;
+    let live = true;
+    const keys = ids.split(',').map((id) => 'workspace:' + id);
+    const read = () =>
+      void chrome.storage.local
+        .get(keys)
+        .then((data) => {
+          if (!live) return;
+          const next = new Map<string, string[]>();
+          for (const key of keys) {
+            const pages = safeParse(WorkspacePagesSchema, data[key]);
+            if (pages.success) next.set(key.slice(10), pages.output);
+          }
+          setSaved(next);
+        })
+        .catch(() => {});
+    const change = (changes: Record<string, unknown>) => {
+      if (keys.some((key) => key in changes)) read();
+    };
+    read();
+    chrome.storage.local.onChanged.addListener(change);
+    return () => {
+      live = false;
+      chrome.storage.local.onChanged.removeListener(change);
+    };
+  }, [ids]);
+  const rank = (id: string) => Number(saved.has(id));
   const activeTasks = tasks.filter((task) => !isFinished(task));
   const finishedTasks = tasks
     .filter(isFinished)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .sort((a, b) => rank(b.id) - rank(a.id) || b.updatedAt - a.updatedAt);
   const taskTab =
     selectedTaskTab ??
     (activeTasks.length === 0 && finishedTasks.length > 0
@@ -326,6 +367,7 @@ function Panel() {
       <TaskCard
         key={task.id}
         task={task}
+        saved={saved.get(task.id)}
         snapshot={snapshot}
         send={send}
         hidden={false}
@@ -374,6 +416,13 @@ function Panel() {
       {snapshotError && (
         <p role="alert">
           {t('Connection refresh:')} {snapshotError}
+          <button
+            onClick={() =>
+              void refreshRef.current?.request(['live', 'activity'])
+            }
+          >
+            {t('Refresh task list')}
+          </button>
         </p>
       )}
       {oversized && (
@@ -392,16 +441,16 @@ function Panel() {
       >
         <div class="panel-title-row">
           <h2>{t('Tasks')}</h2>
-          <span class="panel-connection-label">
-            {t(connectionLabels[connection])}
-          </span>
-          {snapshot &&
-            (connection === 'error' ||
-              (snapshot.paired && connection === 'connecting')) && (
-              <button type="button" class="link-button" onClick={openSettings}>
-                {t('Connection settings')}
-              </button>
-            )}
+          {snapshot?.debugMode && <span class="debug-badge">DEBUG</span>}
+          <button
+            type="button"
+            class="panel-settings"
+            aria-label={t('Settings')}
+            title={t('Settings')}
+            onClick={openSettings}
+          >
+            <SettingsIcon />
+          </button>
         </div>
         <Attention snapshot={snapshot} />
         {tasks.length >= MAX_LIST_ITEMS * 0.9 && (
@@ -412,7 +461,7 @@ function Panel() {
               : t('Complete and remove unused tasks to free space.')}
           </p>
         )}
-        {completedTask && (
+        {completedTask && taskTab === 'active' && (
           <div class="task-notice">
             <p role="status">
               {t('Completed:')} {completedTask.title}
@@ -437,17 +486,21 @@ function Panel() {
         )}
         {snapshot && !tasks.length && (
           <div class="empty-card">
+            <h3>{t('No tasks yet.')}</h3>
             <p class="empty-copy">
-              {t('No tasks yet.')}{' '}
               {connection === 'connected'
-                ? t('Create a task from your connected MCP client.')
+                ? t(
+                    'Ask your AI assistant to open a page. You can follow its progress and pause it here.',
+                  )
                 : snapshot.paired
-                  ? t('Start your MCP client to reconnect.')
-                  : t('Pair AgentTabset to connect your MCP client.')}
+                  ? t('Open your AI assistant to reconnect.')
+                  : t(
+                      'Connect your AI assistant in Settings to start a browser task.',
+                    )}
             </p>
             {!snapshot.paired && (
               <div class="action-row">
-                <button class="ghost" onClick={openSettings}>
+                <button class="primary" onClick={openSettings}>
                   {t('Pair in Settings')}
                 </button>
               </div>
@@ -506,7 +559,12 @@ function Panel() {
               </div>
             )}
             {taskTab === 'active' &&
-              activeTasks.map((task) => renderTask(task))}
+              activeTasks
+                .sort(
+                  (a, b) =>
+                    rank(b.id) - rank(a.id) || b.createdAt - a.createdAt,
+                )
+                .map((task) => renderTask(task))}
             {taskTab === 'finished' && !finishedTasks.length && (
               <div class="empty-card">
                 <p class="empty-copy">{t('No finished tasks.')}</p>
@@ -515,6 +573,7 @@ function Panel() {
             {taskTab === 'finished' && !!finishedTasks.length && !oversized && (
               <History
                 tasks={finishedTasks}
+                saved={saved}
                 renderTask={(task) => renderTask(task, true)}
                 refresh={() => void readRef.current(['live'])}
               />

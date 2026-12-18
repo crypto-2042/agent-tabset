@@ -237,8 +237,11 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     await settings
       .getByRole('button', { name: 'Install reviewed adapter' })
       .click();
+    expect(await mcp.call('browser_adapter_list', {})).toEqual({
+      adapters: [{ domain: '127.0.0.1', description: ['Fixture Adapter'] }],
+    });
     let installed = settings.getByLabel('Installed fixture-adapter');
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     await expect
       .poll(() => popupSetting(origin))
       .toMatchObject({ setting: 'allow' });
@@ -302,11 +305,17 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     // Active owned tab shows discovered tool count in the toolbar badge.
     await page.bringToFront();
     await expect
-      .poll(() => worker.evaluate('chrome.action.getBadgeText({})'))
+      .poll(() =>
+        worker.evaluate(`chrome.action.getBadgeText({tabId: ${opened.tabId}})`),
+      )
       .toBe(String(tools.length));
     await panel.bringToFront();
     await expect
-      .poll(() => worker.evaluate('chrome.action.getBadgeText({})'))
+      .poll(() =>
+        worker.evaluate(
+          'chrome.tabs.query({active:true,currentWindow:true}).then(([tab]) => chrome.action.getBadgeText({tabId:tab.id}))',
+        ),
+      )
       .toBe('');
 
     const taskCard = panel.locator(`#task-${task.id}`);
@@ -341,19 +350,25 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       .locator('html')
       .evaluate((element) => element.removeAttribute('data-slow-started'));
     await ensureSettings();
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Disable', exact: true })
       .click();
+    await expect(installed.getByRole('dialog')).toContainText('Disabled');
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(installed).toContainText('Disabled');
     expect(await call(read.id)).toMatchObject({
       code: 'WEBMCP_TOOL_NOT_FOUND',
     });
     expect(await discover()).toEqual([]);
     await ensureSettings();
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Enable', exact: true })
       .click();
-    await expect(installed).toContainText('Enabled');
+    await expect(installed.getByRole('dialog')).toContainText('Enabled');
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(installed).toHaveAttribute('data-enabled', 'true');
     const rediscovered = (await discover()).find(
       (tool) => tool.name === 'read_title',
     );
@@ -473,7 +488,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       })
       .toContain('WEBMCP_TOOL_NOT_FOUND');
     await ensureSettings();
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     expect((await discover()).some((tool) => tool.name === 'read_title')).toBe(
       true,
     );
@@ -489,10 +504,11 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       }; request.onerror = () => reject(new Error('Open failed'));
     })`);
     await settings.reload();
-    await expect(installed).toContainText('Integrity: failed');
+    await expect(installed).toContainText('Adapter integrity check failed.');
     expect(await mcp.call('browser_webmcp_discover', scope)).toMatchObject({
       code: 'ADAPTER_INTEGRITY_FAILED',
     });
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Remove', exact: true })
       .click();
@@ -509,7 +525,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     await settings
       .getByRole('button', { name: 'Install reviewed adapter' })
       .click();
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     // Exercise a real extension version update in a disposable extension copy.
     const builtManifest = parse(
       JsonObjectSchema,
@@ -559,7 +575,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     settings = await openSettings(panel);
     await settings.getByRole('link', { name: 'Adapters', exact: true }).click();
     installed = settings.getByLabel('Installed fixture-adapter');
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     await panel.bringToFront();
     await expect
       .poll(
@@ -632,7 +648,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     settings = await openSettings(panel);
     await settings.getByRole('link', { name: 'Adapters', exact: true }).click();
     installed = settings.getByLabel('Installed fixture-adapter');
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     await panel.bringToFront();
     await expect
       .poll(
@@ -771,9 +787,12 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       setting: 'block',
     });
     // Changing installation state invalidates a previously displayed review.
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Disable', exact: true })
       .click();
+    await expect(installed.getByRole('dialog')).toContainText('Disabled');
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(
       settings.getByRole('button', {
         name: 'Update reviewed adapter',
@@ -785,10 +804,13 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
         'The installed adapter changed. Review this package again before continuing.',
       ),
     ).toBeVisible();
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Enable', exact: true })
       .click();
-    await expect(installed).toContainText('Enabled');
+    await expect(installed.getByRole('dialog')).toContainText('Enabled');
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(installed).toHaveAttribute('data-enabled', 'true');
     await settings
       .getByRole('button', { name: 'Review adapter', exact: true })
       .click();
@@ -844,7 +866,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     await expect
       .poll(() => popupSetting('https://update-review.invalid'))
       .toMatchObject({ setting: 'allow' });
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     await expect(currentPage.locator('html')).not.toHaveAttribute(
       'data-reviewed-update',
       'yes',
@@ -875,6 +897,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     });
 
     await ensureSettings();
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await installed
       .getByRole('button', { name: 'Remove', exact: true })
       .click();
@@ -888,6 +911,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     expect(await discover()).toEqual([]);
     const restartedCard = panel.locator(`#task-${scope.taskId}`);
     await panel.bringToFront();
+    await showTaskDetails(restartedCard, 'Tabs');
     await restartedCard
       .getByRole('button', { name: 'Complete', exact: true })
       .click();
@@ -1060,7 +1084,7 @@ test('Adapter v2 review and document-pinned route checks', async () => {
       .getByRole('button', { name: 'Install reviewed adapter' })
       .click();
     const installed = settings.getByLabel('Installed jira-route-fixture');
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
     await importPackage({
       ...common,
       schemaVersion: 2,
@@ -1091,7 +1115,7 @@ test('Adapter v2 review and document-pinned route checks', async () => {
       .getByRole('button', { name: 'Update reviewed adapter' })
       .click();
     await expect(installed).toContainText('2.0.0');
-    await expect(installed).toContainText('Integrity: verified');
+    await expect(installed).toHaveAttribute('data-integrity', 'verified');
 
     const task = parse(
       TaskResultSchema,
@@ -1211,9 +1235,9 @@ test('Adapter v2 review and document-pinned route checks', async () => {
     await settings
       .getByRole('button', { name: 'Install reviewed adapter' })
       .click();
-    await expect(settings.getByLabel('Installed heading-reader')).toContainText(
-      'Integrity: verified',
-    );
+    await expect(
+      settings.getByLabel('Installed heading-reader'),
+    ).toHaveAttribute('data-integrity', 'verified');
     expect(
       (await discover()).some((tool) => tool.name === 'read_heading'),
     ).toBe(false);

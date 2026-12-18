@@ -432,3 +432,29 @@ export function parseMarketplaceDetailUrl(
   }
   return undefined;
 }
+
+export const CatalogSchema = v.object({
+  schemaVersion: v.literal(1),
+  entries: v.pipe(
+    v.array(
+      v.object({
+        kind: v.picklist(['adapter', 'native']),
+        status: v.picklist(['active', 'withdrawn', 'deprecated']),
+        title: v.pipe(v.string(), v.minLength(1), v.maxLength(256)),
+        domains: v.pipe(
+          v.array(v.pipe(v.string(), v.maxLength(253))),
+          v.maxLength(100),
+        ),
+        detail: v.exactOptional(
+          v.object({ recommendedVersion: v.nullable(AdapterVersionSchema) }),
+        ),
+        detailPath: v.pipe(
+          v.string(),
+          v.regex(/^\/(adapters|sites)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}\/$/),
+        ),
+      }),
+    ),
+    v.maxLength(5000),
+  ),
+});
+export type Catalog = v.InferOutput<typeof CatalogSchema>;

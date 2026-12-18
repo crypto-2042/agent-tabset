@@ -1,9 +1,12 @@
-import { t } from './i18n.js';
+import { userError } from './recovery.js';
+import { language, t } from './i18n.js';
 import { AgentSetup } from './agent-setup.js';
 import { useAction } from './actions.js';
 import type { PanelSend } from './actions.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
+  GatewayDiagnosticRequestSchema,
+  GatewayDiagnosticsSchema,
   PanelRequestSchema,
   PanelResponseSchema,
   formatFingerprint,
@@ -11,19 +14,26 @@ import {
   safeError,
 } from '@agent-tabset/protocol';
 import type {
+  GatewayDiagnostics,
   GatewayConnection,
   PairingOffer,
   PanelLiveSnapshot,
 } from '@agent-tabset/protocol';
 import { ConfirmButton } from './actions.js';
-import { agentLabelFromClient } from '../entrypoints/sidepanel/agent-icon.js';
+import {
+  AgentIcon,
+  agentKindFromClient,
+  agentLabelFromClient,
+} from '../entrypoints/sidepanel/agent-icon.js';
 
 export function connectionLabel(peer: GatewayConnection): string {
   if (peer.connection && peer.status === 'connected')
     return `${t('Connected to')} ${agentLabelFromClient(peer.connection.client)}`;
   return peer.status === 'error'
     ? t('Connection error')
-    : t('Waiting for an agent');
+    : peer.status === 'connecting'
+      ? t('Gateway paired')
+      : t('Gateway connected');
 }
 
 export function GatewaySettings({
@@ -56,7 +66,8 @@ export function GatewaySettings({
       );
       const response = parse(PanelResponseSchema, raw);
       if (!response.ok) {
-        if (!silent) setPairError(response.error.message);
+        if (!silent)
+          setPairError(userError(response.error, snapshot?.debugMode));
         return undefined;
       }
       if (response.pairing) {
@@ -71,7 +82,8 @@ export function GatewaySettings({
         );
       return undefined;
     } catch (cause) {
-      if (!silent) setPairError(safeError(cause).message);
+      if (!silent)
+        setPairError(userError(safeError(cause), snapshot?.debugMode));
       return undefined;
     } finally {
       if (!silent) setDiscovering(false);
@@ -148,12 +160,13 @@ export function GatewaySettings({
   if (!active) return null;
   return (
     <section id="section-gateway" aria-label={t('Gateway')}>
-      <h2>{t('Gateway')}</h2>
-      {snapshot && !snapshot.paired && <AgentSetup paired={false} />}
+      <Diagnostics key={snapshot?.connection} />
+      {snapshot && !snapshot.paired && <AgentSetup />}
       {snapshot?.connections.map((peer) => (
         <GatewayCard
           key={peer.gatewayId}
           peer={peer}
+          debug={snapshot.debugMode}
           send={send}
           switching={discovering}
           onSwitch={
@@ -249,29 +262,50 @@ export function GatewaySettings({
       )}
       {pairError && <p role="alert">{pairError}</p>}
       {settingsAction.feedback}
-      {snapshot?.paired && <AgentSetup paired />}
     </section>
   );
 }
 function GatewayCard({
   peer,
+  debug,
   send,
   onSwitch,
   switching,
 }: {
   peer: GatewayConnection;
+  debug: boolean;
   send: PanelSend;
   onSwitch: (() => void) | undefined;
   switching: boolean;
 }) {
   const action = useAction(send);
-  const connected = peer.status === 'connected' && peer.connection;
+  const connected = peer.status === 'connected';
+  const client = peer.connection?.client;
+  const stats = peer.connection?.stats;
   return (
     <article aria-label={`${t('Gateway')} ${peer.port}`}>
       {action.feedback}
       <div class="settings-card-row">
+        {client && (
+          <span
+            class="agent-icon"
+            data-agent={agentKindFromClient(client)}
+            aria-hidden="true"
+          >
+            <AgentIcon kind={agentKindFromClient(client)} />
+          </span>
+        )}
         <div class="settings-card-info">
-          <h3>{connectionLabel(peer)}</h3>
+          <h3 class="gateway-name" data-state={peer.status}>
+            {connectionLabel(peer)}
+          </h3>
+          {!peer.connection && (
+            <small>
+              {peer.status !== 'error'
+                ? t('Start a task in your AI assistant to establish a session.')
+                : t('Open your AI assistant to reconnect.')}
+            </small>
+          )}
         </div>
         <div class="action-row">
           <button
@@ -288,34 +322,216 @@ function GatewayCard({
           </button>
         </div>
       </div>
-      <details>
-        <summary>{t('Connection details')}</summary>
-        <p>
-          {t('WebSocket · Port')} {peer.port} · {peer.status}
+      {peer.retry && (
+        <p role="status">
+          {
+            {
+              switch: t('Assistant switched'),
+              closed: t('Connection closed'),
+              authentication: t('Authentication failed'),
+              transport: t('Transport error'),
+            }[peer.retry.cause]
+          }{' '}
+          · {t('Retry')} {peer.retry.attempts} ·{' '}
+          {new Date(peer.retry.next).toLocaleTimeString(language, {
+            hour12: false,
+          })}
         </p>
-        {peer.connection?.connectionId && (
-          <small>{peer.connection.connectionId}</small>
+      )}
+      {stats && (
+        <section class="gateway-stats" aria-label={t('This connection')}>
+          <div class="gateway-stats-heading">
+            <h4>{t('This connection')}</h4>
+            {stats.lastResponseAt !== undefined && (
+              <small>
+                {t('Last response')}{' '}
+                {new Date(stats.lastResponseAt).toLocaleTimeString(language, {
+                  hour12: false,
+                })}
+              </small>
+            )}
+          </div>
+          <dl>
+            <div>
+              <dt>{t('Requests')}</dt>
+              <dd>{stats.requests}</dd>
+            </div>
+            <div>
+              <dt>{t('Tool calls')}</dt>
+              <dd>{stats.toolCalls}</dd>
+            </div>
+            <div>
+              <dt>{t('RPC errors')}</dt>
+              <dd data-error={stats.errors > 0}>{stats.errors}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+      <dl class="gateway-facts">
+        <dt>{t('Local endpoint')} · WebSocket</dt>
+        <dd>
+          <code>ws://127.0.0.1:{peer.port}</code>
+        </dd>
+        {debug && (
+          <>
+            <dt>gatewayId</dt>
+            <dd>{peer.gatewayId}</dd>
+            {peer.connection && (
+              <>
+                <dt>connectionId</dt>
+                <dd>{peer.connection.connectionId}</dd>
+              </>
+            )}
+          </>
         )}
-        <div class="action-row">
-          {onSwitch && (
-            <button class="ghost" disabled={switching} onClick={onSwitch}>
-              {switching ? t('Searching…') : t('Switch Gateway')}
+      </dl>
+      <div class="action-row">
+        {onSwitch && (
+          <button class="ghost" disabled={switching} onClick={onSwitch}>
+            {switching ? t('Searching…') : t('Switch Gateway')}
+          </button>
+        )}
+        <ConfirmButton
+          label={t('Remove pairing')}
+          version={`${peer.gatewayId}:${peer.port}:${peer.status}`}
+          tone="ink"
+          disabled={action.busy}
+          onConfirm={() => {
+            void action.run({
+              method: 'gateway.remove',
+              id: peer.gatewayId,
+            });
+          }}
+        />
+      </div>
+    </article>
+  );
+}
+
+function Diagnostics() {
+  const [report, setReport] = useState<
+    GatewayDiagnostics & { checkedAt: number }
+  >();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function check() {
+    setBusy(true);
+    setFailed(false);
+    setReport(undefined);
+    try {
+      const response: unknown = await chrome.runtime.sendMessage(
+        parse(GatewayDiagnosticRequestSchema, { method: 'gateway.diagnose' }),
+      );
+      setReport({
+        ...parse(GatewayDiagnosticsSchema, response),
+        checkedAt: Date.now(),
+      });
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void check();
+  }, []);
+  const status = report?.status;
+  const connected = status === 'authenticated';
+  const open = connected || status === 'waiting';
+  return (
+    <>
+      <div class="settings-card-row">
+        <h2>{t('Gateway')}</h2>
+        {busy && <small>{t('Checking…')}</small>}
+      </div>
+      {failed && (
+        <p role="alert">
+          {t(
+            'Could not check the extension. Reload Settings and run diagnostics again.',
+          )}
+        </p>
+      )}
+      {report && (
+        <section
+          class="diagnostics"
+          aria-label={t('Diagnostic results')}
+          role="status"
+        >
+          <div class="gateway-stats-heading">
+            <h3>{t('Diagnostic results')}</h3>
+            <small>
+              {t('Updated at')}{' '}
+              {new Date(report.checkedAt).toLocaleTimeString(language, {
+                hour12: false,
+              })}
+            </small>
+          </div>
+          <dl>
+            <dt>{t('Pairing')}</dt>
+            <dd>
+              {status === 'unpaired'
+                ? t('Not paired')
+                : status === 'error'
+                  ? t('Check connection')
+                  : t('Gateway paired')}
+            </dd>
+            <dt>{t('Local connection')}</dt>
+            <dd>{open ? t('Gateway connected') : t('Not connected')}</dd>
+            <dt>{t('AI assistant')}</dt>
+            <dd>
+              {connected
+                ? t('Authenticated')
+                : status === 'waiting'
+                  ? t('Waiting for a task')
+                  : t('Not connected')}
+            </dd>
+            <dt>{t('Adapter integrity')}</dt>
+            <dd>
+              {report.damagedAdapters
+                ? report.damagedAdapters + ' ' + t('need attention')
+                : t('No issues found')}
+            </dd>
+            <dt>{t('User scripts')}</dt>
+            <dd>
+              {report.userScriptsAvailable
+                ? t('Enabled')
+                : report.enabledAdapters
+                  ? t('Disabled')
+                  : t('Not required')}
+            </dd>
+          </dl>
+          {!connected && (
+            <p>
+              {status === 'unpaired'
+                ? t(
+                    'Start your assistant, then select Connect local Gateway below.',
+                  )
+                : status === 'waiting'
+                  ? t(
+                      'Start a task in your AI assistant to establish a session.',
+                    )
+                  : t(
+                      'Open your assistant and select Reconnect Gateway below.',
+                    )}
+            </p>
+          )}
+          {report.damagedAdapters > 0 && (
+            <a href="#section-adapters">{t('Review damaged adapters')}</a>
+          )}
+          {!report.userScriptsAvailable && report.enabledAdapters > 0 && (
+            <button
+              class="link-button"
+              onClick={() =>
+                void chrome.tabs.create({
+                  url: 'chrome://extensions/?id=' + chrome.runtime.id,
+                })
+              }
+            >
+              {t('Enable Allow User Scripts in Chrome')}
             </button>
           )}
-          <ConfirmButton
-            label={t('Remove pairing')}
-            version={`${peer.gatewayId}:${peer.port}:${peer.status}`}
-            tone="ink"
-            disabled={action.busy}
-            onConfirm={() => {
-              void action.run({
-                method: 'gateway.remove',
-                id: peer.gatewayId,
-              });
-            }}
-          />
-        </div>
-      </details>
-    </article>
+        </section>
+      )}
+    </>
   );
 }

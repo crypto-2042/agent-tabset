@@ -6,7 +6,13 @@ all wire types. `operationSchemas` associates each method with its params/result
 converted from these schemas, with runtime validation authoritative for custom
 brands and JSON limits. Raw validation issues are never forwarded to clients.
 
+## Local controls
+
+The side panel can submit `workspace.restore` with a taskId and up to 20 canonical HTTP(S) paths. The operation preserves PAUSED state and is unavailable over MCP. Already attached paths are skipped. A failure may leave earlier pages open. Review the task before continuing. The Settings-only `split_windows.set` augments the existing dedicated-window preference. When a gateway retry is scheduled its local connection includes attempts, next attempt time in epoch milliseconds and a cause.
+
 ## Task continuation
+
+`browser_task_complete` accepts an optional `summary` string (1–500 characters, nonblank). The extension trims it, saves it with the completed task and returns it in task reads. Resume removes the previous outcome. A manual completion or a call without a summary does not generate one. Update both the plugin and extension before using this optional wire v2 field with strict parsers.
 
 `browser_task_resume` accepts the original taskId and an optional nextStep
 (1–200 characters after trimming). PAUSED and COMPLETED can return to RUNNING
@@ -17,9 +23,25 @@ TASK_NOT_OWNED. A completed task rejects browser operations until resumed.
 Use browser_task_set_next_step on a task already running. Upgrade both sides
 before sending the new field to strict wire v2 parsers.
 
+## Extension connection statistics
+
+Only Settings may request `gateway.diagnose`. The worker checks its pairing, socket and authenticated identity, reads User Scripts availability and verifies installed adapter integrity. The result contains the connection state, script availability and aggregate adapter counts. It neither initiates discovery nor sends a test operation through the Gateway.
+
+The panel's active connection can include `stats`. Each authenticated browser operation reply increments `requests` and updates `lastResponseAt` in Unix milliseconds. Replies to `browser_webmcp_call` increment `toolCalls`, including rejected calls. Error replies increment `errors`. The counters overlap. Handshakes, cancellation frames and Gateway-only diagnostics are excluded. Counters live in memory and reset on authentication. These fields are local to the extension panel and do not change the MCP or WebSocket contract.
+
+## Progressive discovery
+
+The MCP Gateway accepts optional `detail` on create, tab open and discover. The default `full` preserves the existing response. With `compact`, each tool includes id, name, source and, when present, adapterId, annotations and up to 160 characters of description. Use task and tab IDs from the enclosing result or request. Issues and reasons remain visible. Explicit discovery accepts an exact, case-sensitive `name`. It returns every matching provider, or an empty array if none match. Omit detail to retrieve complete schemas and use the latest IDs. Each request runs ordinary authorized discovery. The Gateway filters only after validating the full response.
+
+For a reference measurement, use the four tool declarations from `fixtures/github/adapter.json` as synthetic native descriptors, remove pathMatches and assign IDs native:0 through native:3, documentId doc, tabId 7, discoveredAt 1, origin https://github.com and taskId `11111111-1111-4111-8111-111111111111`. Counting the Gateway's JSON text with o200k_base gives 474 tokens for full discovery, 183 for compact and 120 for a full lookup of read_repository. The two-step path totals 303 response tokens. Request overhead and model-specific framing are excluded. Prefer full discovery when most schemas will be used.
+
+## Adapter discovery
+
+Before opening a page, call `browser_adapter_list({})` to get `{"adapters":[{"domain":"example.com","description":["Search issues","Read projects"]}]}`. The authenticated extension groups enabled, integrity-verified adapters by hostname, omits excluded patterns and deduplicates descriptions. Blank descriptions fall back to the adapter name. Each entry is capped at 200 UTF-16 units. An unpaired Gateway returns `GATEWAY_REVIEW_REQUIRED`. A disconnected extension returns a connection error. Retry after connecting. No task, navigation or provider execution is required. Use page discovery to check exact origins, paths and callable tools.
+
 ## Local diagnostics
 
-The public stdio surface includes the 13 task and tab methods and one Gateway-only
+The public stdio surface includes the 13 task and tab methods, adapter discovery and one Gateway-only
 `browser_status({})`. The latter accepts no arguments. It bypasses browser call
 admission and uses a fresh authenticated Hub status snapshot. It cannot switch an
 agent, create a Task or invoke a provider. The browser wire remains v2.
@@ -60,7 +82,7 @@ scope, and tab/tool operations verify live membership and policy.
 | `browser_task_list`          | `TaskListParamsSchema`        | `TaskListResultSchema`   |
 | `browser_task_pause`         | `TaskGetParamsSchema`         | `TaskResultSchema`       |
 | `browser_task_resume`        | `taskId`, optional `nextStep` | `TaskResultSchema`       |
-| `browser_task_complete`      | `TaskGetParamsSchema`         | `TaskResultSchema`       |
+| `browser_task_complete`      | `taskId`, optional `summary`  | `TaskResultSchema`       |
 | `browser_tab_list`           | `TabListParamsSchema`         | `TabListResultSchema`    |
 | `browser_tab_focus`          | `WebMcpDiscoverParamsSchema`  | empty object             |
 | `browser_tab_close`          | `WebMcpDiscoverParamsSchema`  | empty object             |
@@ -71,7 +93,7 @@ and `tools/list` orders the acquisition and call path first (`browser_task_creat
 lifecycle and tab management. A tool belongs to the `tabId` that discovered it; the
 `taskId`/`tabId`/`toolId` triple is the call identity.
 
-The thirteen browser wire methods are exposed to MCP. `Params<Method>` and `Result<Method>`
+The fourteen browser wire methods are exposed to MCP. `Params<Method>` and `Result<Method>`
 provide inferred types. Adapter installation, site permission grants, pairing, and
 arbitrary code execution are not exposed over MCP.
 

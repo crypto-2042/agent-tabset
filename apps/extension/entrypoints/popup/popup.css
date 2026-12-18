@@ -14,14 +14,6 @@ body {
   justify-content: space-between;
   gap: var(--space-sm);
   padding-bottom: var(--space-sm);
-  border-bottom: 1px solid var(--line-hairline);
-}
-
-.popup-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
 }
 
 .popup-header h1 {
@@ -30,25 +22,6 @@ body {
   font-weight: 600;
   line-height: 1.24;
   letter-spacing: -0.374px;
-}
-
-.popup-connection-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-primary);
-}
-
-.popup-connection-dot[data-state='connecting'] {
-  background: transparent;
-  border: 1.5px solid var(--text-secondary);
-}
-
-.popup-connection-dot[data-state='unpaired'],
-.popup-connection-dot[data-state='error'] {
-  background: transparent;
-  border: 1.5px solid var(--text-tertiary);
 }
 
 .popup-actions {
@@ -66,33 +39,21 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   min-height: 0;
   padding: 0;
   background: var(--surface-card);
-  border: 1px solid var(--line-hairline);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent-text);
 }
 
 .popup-preview {
-  margin: var(--space-sm) 0 0;
-  padding: 6px 10px;
-  background: var(--surface-card);
-  border: 1px solid var(--line-hairline);
-  border-radius: var(--radius-sm);
+  margin: 8px 0;
   color: var(--text-secondary);
-  font-size: var(--type-fine-print);
-  line-height: 1.3;
-}
-
-.popup-site {
-  margin: var(--space-sm) 0 0;
-  color: var(--text-primary);
-  font-size: var(--type-body);
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.44;
 }
 
 .popup-preview p,
@@ -223,11 +184,12 @@ body {
    the shared rule does not truncate both labels to "Th...". */
 nav.popup-tabs[role='tablist'] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-xs);
+  grid-template-columns: 1fr 1.2fr;
+  gap: 3px;
   margin: var(--space-sm) 0 var(--space-xs);
-  padding: 0;
-  background: transparent;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: light-dark(#e3e3e9, #303034);
   border-bottom: 0;
   backdrop-filter: none;
 }
@@ -241,10 +203,10 @@ nav.popup-tabs[role='tablist'] button {
   min-width: 0;
   min-height: 36px;
   margin: 0;
-  padding: 6px 10px;
-  background: var(--surface-nested);
-  border: 1px solid var(--line-hairline);
-  border-radius: var(--radius-md);
+  padding: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: var(--type-caption);
   font-weight: 400;
@@ -253,11 +215,10 @@ nav.popup-tabs[role='tablist'] button {
 
 .popup-tab-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
-
 .popup-tab-count {
   flex: none;
   min-width: 22px;
@@ -273,19 +234,24 @@ nav.popup-tabs[role='tablist'] button {
 }
 
 nav.popup-tabs[role='tablist'] button[aria-selected='true'] {
-  padding: 5px 9px;
-  background: var(--surface-card);
-  border: 2px solid var(--accent-ring);
+  background: light-dark(white, #55555b);
+  box-shadow: 0 1px 3px #0002;
   color: var(--text-primary);
   font-weight: 600;
 }
 
 nav.popup-tabs[role='tablist'] button[aria-selected='true'] .popup-tab-count {
-  background: var(--surface-nested);
-  color: var(--text-primary);
+  background: var(--accent-action);
+  color: white;
 }
-
+nav.popup-tabs[role='tablist'] button:disabled {
+  opacity: 1;
+  color: var(--text-secondary);
+  cursor: default;
+}
 .popup-tools {
+  background: var(--surface-card);
+  border-radius: var(--radius-lg);
   max-height: 340px;
   overflow-y: auto;
   list-style: none;
@@ -361,15 +327,13 @@ nav.popup-tabs[role='tablist'] button[aria-selected='true'] .popup-tab-count {
 }
 
 .popup-tools li {
-  margin: 0 0 var(--space-xs);
-  padding: 10px var(--space-sm);
-  background: var(--surface-card);
-  border: 1px solid var(--line-hairline);
-  border-radius: var(--radius-md);
+  margin: 0 var(--space-sm);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-hairline);
 }
 
 .popup-tools li:last-child {
-  margin-bottom: 0;
+  border: 0;
 }
 
 .popup-tool-head {

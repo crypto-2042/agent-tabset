@@ -174,7 +174,11 @@ test('pairs a Gateway by discovery and refuses a foreign offer', async () => {
     await expect(settings.getByLabel('Gateway 17891')).toContainText(
       'WebSocket',
     );
-    await settings.getByText('Connection details', { exact: true }).click();
+    await expect(settings.locator('.gateway-facts')).toBeVisible();
+    await expect(
+      settings.getByText('Connection details', { exact: true }),
+    ).toHaveCount(0);
+    await expect(settings.getByText('Try your first task')).toHaveCount(0);
     await expect(
       settings.getByRole('button', { name: 'Switch Gateway', exact: true }),
     ).toBeVisible();

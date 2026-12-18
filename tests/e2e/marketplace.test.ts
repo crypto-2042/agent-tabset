@@ -265,9 +265,7 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
 
     // Granting the download permission from Settings enables downloads.
     const settings = await openSettings(panel);
-    await settings
-      .getByRole('link', { name: 'Marketplace', exact: true })
-      .click();
+    await settings.getByRole('link', { name: 'Advanced', exact: true }).click();
     const download = settings.getByRole('region', {
       name: 'Marketplace download',
       exact: true,
@@ -280,7 +278,7 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
       })
       .click();
     await expect(
-      download.getByRole('button', { name: 'Stop marketplace downloads' }),
+      download.getByRole('button', { name: 'Refresh adapter index' }),
     ).toBeVisible();
     await closeSettings(panel);
 
@@ -394,10 +392,12 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
     const installed = management.getByLabel('Installed fixture-adapter', {
       exact: true,
     });
+    await installed.getByRole('button', { name: /^Details/ }).click();
     await expect(installed).toContainText('Integrity: verified');
     await expect(installed).toContainText('Downloaded from:');
     await expect(installed).toContainText(marketplace.origin);
     await expect(installed).toContainText(release.packagePath);
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
     await closeSettings(panel);
     expect(await worker.evaluate('chrome.userScripts.getScripts()')).toEqual(
       [],
@@ -627,6 +627,7 @@ test('marketplace build wires the designated origin into the worker', async () =
     expect(response.ok).toBe(true);
     if (response.ok) {
       expect(response.snapshot.marketplace).toEqual({
+        choices: ['https://market.example'],
         origin: 'https://market.example',
         packagePathPrefix: '/packages/',
         downloadEnabled: false,
@@ -640,10 +641,8 @@ test('marketplace build wires the designated origin into the worker', async () =
         name: 'Browse WebMCP Marketplace',
         exact: true,
       }),
-    ).toBeVisible();
-    await settings
-      .getByRole('link', { name: 'Marketplace', exact: true })
-      .click();
+    ).toHaveCount(0);
+    await settings.getByRole('link', { name: 'Advanced', exact: true }).click();
     const download = settings.getByRole('region', {
       name: 'Marketplace download',
       exact: true,
@@ -654,13 +653,16 @@ test('marketplace build wires the designated origin into the worker', async () =
         exact: true,
       }),
     ).toBeVisible();
-    // Granting and then stopping marketplace downloads updates live without reloading Settings.
+    // Chrome permission changes update the open Settings page.
     const extensionId = new URL(worker.url()).hostname;
     const manager = await context.newPage();
     await manager.goto(`chrome://extensions/?id=${extensionId}`);
     await manager.locator('extensions-manager').waitFor();
     await manager.evaluate(
       `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'https://market.example/*')`,
+    );
+    await manager.evaluate(
+      `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'https://second.example/*')`,
     );
     await manager.close();
     await settings.bringToFront();
@@ -672,19 +674,37 @@ test('marketplace build wires the designated origin into the worker', async () =
       .click();
     await expect(
       download.getByRole('button', {
-        name: 'Stop marketplace downloads',
+        name: 'Refresh adapter index',
         exact: true,
       }),
     ).toBeVisible({ timeout: 10000 });
-    await download
-      .getByRole('button', { name: 'Stop marketplace downloads', exact: true })
-      .click();
-    await download
-      .getByRole('button', {
-        name: 'Confirm stop marketplace downloads',
-        exact: true,
-      })
-      .click();
+    const address = download.getByLabel('Market address');
+    await address.fill('https://second.example/path');
+    await download.getByRole('button', { name: 'Use this market' }).click();
+    await expect(download.getByRole('alert')).toBeVisible();
+    await address.fill('https://second.example');
+    await download.getByRole('button', { name: 'Use this market' }).click();
+    await expect(download.locator('strong')).toHaveText(
+      'https://second.example',
+    );
+    await expect
+      .poll(() =>
+        worker.evaluate(
+          "chrome.scripting.getRegisteredContentScripts({ids:['selected-market']}).then(list=>list[0]?.matches)",
+        ),
+      )
+      .toEqual(['https://second.example/adapters/*']);
+    await address.fill('https://market.example');
+    await download.getByRole('button', { name: 'Use this market' }).click();
+    await expect(download.locator('strong')).toHaveText(
+      'https://market.example',
+    );
+    await expect(
+      download.getByRole('button', { name: 'Stop marketplace downloads' }),
+    ).toHaveCount(0);
+    await settings.evaluate(
+      "chrome.permissions.remove({origins:['https://market.example/*']})",
+    );
     await expect(
       download.getByRole('button', {
         name: 'Allow downloading packages from this marketplace',
@@ -1124,16 +1144,21 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
     const installed = settings.getByLabel('Installed fixture-adapter', {
       exact: true,
     });
-    await expect(installed).toContainText('Integrity: verified', {
+    await expect(installed).toHaveAttribute('data-integrity', 'verified', {
       timeout: 10000,
     });
     if (schemaVersion === 2)
       await expect.poll(popupSetting).toMatchObject({ setting: 'allow' });
-    // Installed adapter renders as a compact row with digests collapsed under Details.
-    await expect(
-      installed.getByText(`Package SHA-256: ${release.packageDigest}`),
-    ).toBeHidden();
-    await installed.getByText('Details', { exact: true }).click();
+    await installed.getByRole('button', { name: /^Details/ }).click();
+    await expect(installed.getByRole('dialog')).toContainText(
+      'Integrity: verified',
+    );
+    await expect(installed.getByRole('dialog')).not.toContainText(
+      'Package SHA-256:',
+    );
+    await managementPanel.evaluate(
+      "chrome.storage.local.set({'debug-mode':true})",
+    );
     await expect(
       installed.getByText(`Package SHA-256: ${release.packageDigest}`),
     ).toBeVisible();
@@ -1176,6 +1201,7 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       .getByRole('button', { name: 'Disable', exact: true })
       .click();
     await expect(installed).toContainText('Disabled', { timeout: 10000 });
+    await installed.getByRole('button', { name: 'Close', exact: true }).click();
     expect(
       await sendMarketplaceBridge(
         market,
@@ -1194,24 +1220,15 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       },
     });
 
-    await settings
-      .getByRole('link', { name: 'Marketplace', exact: true })
-      .click();
+    await settings.getByRole('link', { name: 'Advanced', exact: true }).click();
     const download = settings.getByRole('region', {
       name: 'Marketplace download',
       exact: true,
     });
-    // H12: stopping marketplace downloads in Settings immediately stops further offers
-    // (0 new fetches) and sets downloadPermission: false.
-    await download
-      .getByRole('button', { name: 'Stop marketplace downloads', exact: true })
-      .click();
-    await download
-      .getByRole('button', {
-        name: 'Confirm stop marketplace downloads',
-        exact: true,
-      })
-      .click();
+    // Revoking the host grant must block offers even without a Settings toggle.
+    await settings.evaluate(
+      "chrome.permissions.remove({origins:['http://127.0.0.1/*']})",
+    );
     await expect(
       download.getByRole('button', {
         name: 'Allow downloading packages from this marketplace',
@@ -1241,6 +1258,47 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       payload: { ok: false, code: 'HOST_PERMISSION_REQUIRED' },
     });
     expect(marketplace.requests).toHaveLength(expectedDownloads);
+    if (schemaVersion === 1) {
+      // Reload with a granted detail tab open: the injected bridge asks the worker
+      // which market is active before its startup promise can resolve.
+      const extensions = await context.newPage();
+      await extensions.goto(`chrome://extensions/?id=${extensionId}`);
+      await extensions.locator('extensions-manager').waitFor();
+      await extensions.evaluate(
+        `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'http://127.0.0.1/*')`,
+      );
+      await extensions.evaluate(
+        'chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })',
+      );
+      const restarted = context.waitForEvent('serviceworker', {
+        timeout: 15000,
+      });
+      await extensions.evaluate(
+        `chrome.developerPrivate.reload(${JSON.stringify(extensionId)})`,
+      );
+      await restarted;
+      const fresh = await context.newPage();
+      await fresh.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+      await expect(
+        fresh.getByRole('heading', { name: 'No tasks yet.' }),
+      ).toBeVisible({
+        timeout: 8000,
+      });
+      const options = await openSettings(fresh);
+      await expect(options.getByLabel('Diagnostic results')).toBeVisible();
+      await options
+        .getByRole('link', { name: 'Adapters', exact: true })
+        .click();
+      await expect(options.locator('#section-adapters')).toContainText(
+        'Fixture Adapter',
+      );
+      await options
+        .getByRole('link', { name: 'Site access', exact: true })
+        .click();
+      await expect(
+        options.getByRole('heading', { name: 'Site access' }),
+      ).toBeVisible();
+    }
   } finally {
     await context.close();
     await marketplace.close();

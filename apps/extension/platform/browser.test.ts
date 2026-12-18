@@ -122,3 +122,43 @@ it('declines an extension page even when the browser reports an opener', async (
     vi.unstubAllGlobals();
   }
 });
+
+it('selects tabs according to policy and raises a window only on explicit focus', async () => {
+  const select = vi.fn();
+  const raise = vi.fn();
+  let mode = 'smart';
+  vi.stubGlobal('chrome', {
+    storage: {
+      local: { get: () => Promise.resolve({ 'tab-activation': mode }) },
+    },
+    tabs: {
+      get: () => Promise.resolve({ groupId: 2, windowId: 3, active: false }),
+      update: select,
+    },
+    windows: { update: raise },
+  });
+  try {
+    const browser = new ChromeWorkspace();
+    await browser.focus(1, 2, 'READ');
+    expect(select).not.toHaveBeenCalled();
+    await browser.focus(1, 2, 'WRITE');
+    await browser.focus(1, 2, 'CONSEQUENTIAL');
+    expect(select).toHaveBeenCalledTimes(2);
+    mode = 'always';
+    await browser.focus(1, 2, 'READ');
+    expect(select).toHaveBeenCalledTimes(3);
+    mode = 'background';
+    await browser.focus(1, 2, 'WRITE');
+    await browser.focus(1, 2, 'CONSEQUENTIAL');
+    await expect(browser.focus(1, 4, 'READ')).rejects.toMatchObject({
+      code: 'TAB_NOT_OWNED',
+    });
+    expect(select).toHaveBeenCalledTimes(3);
+    expect(raise).not.toHaveBeenCalled();
+    await browser.focus(1, 2, 'explicit');
+    expect(select).toHaveBeenCalledWith(1, { active: true });
+    expect(raise).toHaveBeenCalledExactlyOnceWith(3, { focused: true });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

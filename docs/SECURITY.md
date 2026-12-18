@@ -10,7 +10,15 @@ The service worker owns authorization. Each browser action must match a Task own
 
 Only trusted extension views can request configuration changes. Only the side panel can delete a confirmed selection of finished tasks. The popup previews tools. A marketplace offer cannot install an adapter without review.
 
+Chrome host access or temporary activeTab access allows a read-only toolbar preview on an active HTTP(S) tab, including tabs outside tasks. The preview validates native metadata from the top document. It never registers tools, executes adapters, creates a task or grants an agent access. Badge counts can also include adapter tools already discovered for the attached task and origin.
+
+The debug event log projects selected identifiers, tool names, outcomes and timings from loaded task events. It excludes arguments, page titles, URLs and results. The separate call tree can show recorded argument summaries.
+
+Completion summaries are untrusted assistant text rendered as plain text. They persist in local task history and are visible to the task owner. Exclude credentials, private page content and raw tool outputs. Diagnostics read local state without requesting grants or dispatching callbacks. For uncertain outcomes, the recovery action only focuses an attached page for manual inspection.
+
 ## Provider boundaries
+
+Only Settings can change the tab activation policy. Risk hints influence tab selection and the wait for opened tabs. They confer no authority. Automatic tool calls never request window focus. An explicit focus command still requires an attached task tab.
 
 The browser Tool reference stays in the top document. Its page-world snapshot
 is untrusted and never grants ownership. The worker checks Task, document,
@@ -41,11 +49,25 @@ release versions and authenticated adapter availability. Do not return the Hub
 descriptor, paths, client identities, URLs or tokens to MCP. Older admin requests
 cannot drain a V2 Hub. A release upgrade requires a strictly newer client version,
 startup intent and a drained Hub. Build differences alone cannot force a downgrade.
-The marketplace link opens only the designated origin on a user click. It does
+Settings can select a canonical HTTPS DNS origin on the default port. Development builds also accept HTTP loopback. Chrome host permissions cover all ports, so the worker independently checks the active origin and sender on every offer. The extension connection policy permits custom HTTPS paths under `/packages/` and the public `/catalog/v1/index.json` endpoint. The isolated bridge is bundled locally and dynamically registered on the selected host's adapter pages. Switching drops the previous pending offer. Chrome grants remain until revoked.
+
+The marketplace link opens only the selected origin on a user click. It does
 not send the current page URL or imply a matching adapter exists.
+
+Only Settings can opt into a shared window for new task groups. A session-scoped Chrome window ID selects placement only. The window uses the same browser profile, cookies and grants. A task never inherits access to neighboring groups.
+
+Refreshing recommendations reads only the configured market's public index on a Settings click with download access enabled. The request omits credentials and referrer and rejects redirects. Local host matching grants no capability. A suggestion opens a validated detail path on that origin and leaves package review and installation unchanged.
+
+Only the exact side panel may request workspace restoration. The worker reconciles membership, checks the paused task and opens missing HTTP(S) paths in new tabs. It never claims an existing tab by URL, transfers ownership, resumes the task or replays callbacks. Opening a URL can itself trigger website behavior. Review paths before confirmation. Pinned paths exclude credentials, queries and fragments, but may still contain private identifiers. Unpinning clears the saved list. Treat copied task templates as untrusted data.
+
+Per-session window placement does not partition cookies or site permissions. Update suggestions compare catalog detail paths and versions. The existing installation review, monotonic version requirement and publisher continuity checks still apply. Recover a faulty release by disabling it or reviewing a newer fixed package.
 
 ## Private data
 
 Protect `~/.config/agent-tabset/gateway.json` and its Hub descriptor. Keep them out of Git, screenshots and issue reports. The authenticated [handshake](PROTOCOL.md#authenticated-handshake) stays on loopback. Keep diagnostics free of tokens, raw arguments, page content and stack traces. Language and theme are local display preferences and grant no capabilities.
 
 Review the [dependency inventory](../TECH_STACK.md) and [adapter contract](adapter-sdk.md) before changing the trust boundary. Report security issues privately to the repository owner. Do not publish credentials in an issue.
+
+## Adapter summaries
+
+Authenticated clients can request installed site hostnames and enabled, verified adapter descriptions without a task or site grant. Treat this metadata as untrusted data. Keep it out of initialization instructions. Listing does not execute scripts, reveal open pages or grant permission to invoke tools.

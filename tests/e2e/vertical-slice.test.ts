@@ -137,6 +137,11 @@ async function verticalSlice() {
         tabId: opened.tabId,
       }),
     ).toMatchObject({ code: 'HOST_PERMISSION_REQUIRED' });
+    expect(
+      await worker.evaluate(
+        `chrome.action.getBadgeText({tabId: ${opened.tabId}})`,
+      ),
+    ).toBe('');
     await showTaskDetails(panel.locator(`#task-${task.id}`), 'Tabs');
     const siteAccess = panel.getByLabel(`Site access ${opened.tabId}`, {
       exact: true,
@@ -177,10 +182,26 @@ async function verticalSlice() {
         tabId: opened.tabId,
       }),
     ).tools;
+    // A normal tab outside the task can preview tools with the existing grant.
+    const preview = await context.newPage();
+    await preview.goto(origin + '/?preview');
+    await preview.bringToFront();
+    const badge = () =>
+      worker.evaluate(
+        'chrome.tabs.query({active:true,currentWindow:true}).then(([tab]) => chrome.action.getBadgeText({tabId:tab.id}))',
+      );
+    await expect.poll(badge).toBe(String(tools.length));
+    await preview.goto(origin + '/plain');
+    await expect.poll(badge).toBe('');
+    await preview.close();
     let read = tools.find((tool) => tool.name === 'read_value');
     const dangerous = tools.find((tool) => tool.name === 'dangerous_action');
     const write = tools.find((tool) => tool.name === 'write_value');
     if (!read || !dangerous || !write) throw new Error('Native tools missing');
+    await panel.bringToFront();
+    const isActive = () =>
+      worker.evaluate(`chrome.tabs.get(${opened.tabId}).then(t=>t.active)`);
+    expect(await isActive()).toBe(false);
     expect(read.annotations?.readOnlyHint).toBe(true);
     // Chrome added consequentialHint in 154. Older engines expose no hint.
     expect(dangerous.annotations?.consequentialHint).toBe(
@@ -194,6 +215,7 @@ async function verticalSlice() {
         arguments: {},
       }),
     ).toEqual({ status: 'completed', value: '{"value":42}' });
+    expect(await isActive()).toBe(false);
     // Consequential and write native tools execute directly once site access is granted.
     expect(
       await mcp.call('browser_webmcp_call', {
@@ -203,6 +225,7 @@ async function verticalSlice() {
         arguments: {},
       }),
     ).toMatchObject({ status: 'completed' });
+    expect(await isActive()).toBe(true);
     await expect(page.locator('#value')).toHaveText('-1');
     expect(
       await mcp.call('browser_webmcp_call', {
@@ -305,6 +328,18 @@ async function verticalSlice() {
       taskCard.getByText('Compare with the second page'),
     ).toHaveCount(0);
     await mcp.call('browser_task_complete', { taskId: concurrentTask.id });
+    await panel.getByRole('button', { name: 'View finished task' }).click();
+    const doneCard = panel.locator(`#task-${concurrentTask.id}`);
+    await expect(doneCard.getByLabel('Execution steps')).toBeVisible();
+    await expect(
+      doneCard.locator('.task-steps > li[data-outcome] .step-result'),
+    ).toHaveText('Succeeded');
+    await expect(doneCard.locator('.page-steps')).toHaveCount(0);
+    await expect(doneCard.getByLabel('Task pages')).toHaveCount(0);
+    await expect(
+      doneCard.getByRole('button', { name: 'Resume', exact: true }),
+    ).toHaveCount(0);
+    await panel.getByRole('tab', { name: /^Active \(/ }).click();
 
     // Pausing cancels an in-flight native call before executeTool runs.
     await page.evaluate(`(() => {
@@ -620,8 +655,8 @@ async function verticalSlice() {
     await reopened.clock.setFixedTime(Date.now() + 10 * 60 * 1000);
     await reopened.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     await expect(
-      reopened.getByText('Browser link connected', { exact: true }),
-    ).toBeVisible();
+      reopened.getByText('Gateway: connected', { exact: true }),
+    ).toBeAttached();
     await expect(
       reopened.getByRole('heading', {
         name: 'One-call fast path',

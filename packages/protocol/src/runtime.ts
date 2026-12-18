@@ -127,16 +127,73 @@ export type SessionStore = v.InferOutput<typeof SessionStoreSchema>;
 export const ActiveConnectionSchema = v.strictObject({
   connectionId: ConnectionIdSchema,
   client: ClientIdentitySchema,
+  stats: v.exactOptional(
+    v.strictObject({
+      requests: RuntimeIdSchema,
+      toolCalls: RuntimeIdSchema,
+      errors: RuntimeIdSchema,
+      lastResponseAt: v.exactOptional(TimestampSchema),
+    }),
+  ),
 });
 export type ActiveConnection = v.InferOutput<typeof ActiveConnectionSchema>;
 export const GatewayConnectionSchema = v.strictObject({
   gatewayId: GatewayIdSchema,
   port: BridgeSettingsSchema.entries.port,
   status: v.picklist(['connecting', 'connected', 'error']),
+  retry: v.exactOptional(
+    v.strictObject({
+      attempts: RuntimeIdSchema,
+      next: TimestampSchema,
+      cause: v.picklist(['switch', 'closed', 'transport', 'authentication']),
+    }),
+  ),
   connection: v.exactOptional(ActiveConnectionSchema),
 });
 export type GatewayConnection = v.InferOutput<typeof GatewayConnectionSchema>;
+export const TabActivationSchema = v.picklist([
+  'smart',
+  'always',
+  'background',
+]);
+export const GatewayDiagnosticRequestSchema = v.strictObject({
+  method: v.literal('gateway.diagnose'),
+});
+export const GatewayDiagnosticsSchema = v.strictObject({
+  status: v.picklist([
+    'unpaired',
+    'offline',
+    'waiting',
+    'authenticated',
+    'error',
+  ]),
+  userScriptsAvailable: v.boolean(),
+  enabledAdapters: RuntimeIdSchema,
+  damagedAdapters: RuntimeIdSchema,
+});
+export type GatewayDiagnostics = v.InferOutput<typeof GatewayDiagnosticsSchema>;
+export const WorkspacePagesSchema = v.pipe(
+  v.array(
+    v.pipe(
+      WebUrlSchema,
+      v.check((raw) => {
+        const url = new URL(raw);
+        return raw === url.origin + url.pathname;
+      }),
+    ),
+  ),
+  v.maxLength(20),
+);
 export const PanelRequestSchema = v.variant('method', [
+  v.strictObject({
+    method: v.literal('split_windows.set'),
+    enabled: v.boolean(),
+  }),
+  v.strictObject({ method: v.literal('ai_window.set'), enabled: v.boolean() }),
+  v.strictObject({
+    method: v.literal('tab_activation.set'),
+    mode: TabActivationSchema,
+  }),
   AttentionPanelRequestSchema,
   AdapterPanelRequestSchema,
   v.strictObject({ method: v.literal('panel.snapshot') }),
@@ -150,6 +207,11 @@ export const PanelRequestSchema = v.variant('method', [
     taskId: TaskIdSchema,
     tabId: RuntimeIdSchema,
     action: v.picklist(['focus', 'close']),
+  }),
+  v.strictObject({
+    method: v.literal('workspace.restore'),
+    taskId: TaskIdSchema,
+    pages: WorkspacePagesSchema,
   }),
   v.strictObject({
     method: v.literal('task.control'),
@@ -171,6 +233,10 @@ export const PanelRequestSchema = v.variant('method', [
     enabled: v.boolean(),
   }),
   // User-controlled Settings toggle enabling or pausing marketplace package downloads.
+  v.strictObject({
+    method: v.literal('marketplace.select'),
+    origin: OriginSchema,
+  }),
   v.strictObject({
     method: v.literal('marketplace_download.set'),
     enabled: v.boolean(),
@@ -199,6 +265,9 @@ export const PanelSnapshotSchema = v.strictObject({
   // `allSitesAccess` reports whether the user granted every HTTP(S) origin once
   // instead of granting sites one at a time. User-controlled; no MCP method can change it.
   debugMode: v.boolean(),
+  splitWindows: v.optional(v.boolean(), false),
+  aiWindow: v.optional(v.boolean(), false),
+  tabActivation: v.optional(TabActivationSchema, 'smart'),
   allSitesAccess: v.boolean(),
   wideSiteOrigins: v.exactOptional(
     v.pipe(v.array(v.picklist(ALL_SITE_ORIGINS)), v.maxLength(2)),
@@ -244,6 +313,7 @@ export const PanelSnapshotSchema = v.strictObject({
   marketplace: v.exactOptional(
     v.strictObject({
       origin: v.pipe(v.string(), v.maxLength(2048)),
+      choices: v.exactOptional(v.pipe(v.array(OriginSchema), v.maxLength(16))),
       packagePathPrefix: v.literal('/packages/'),
       downloadEnabled: v.boolean(),
     }),

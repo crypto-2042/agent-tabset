@@ -2,10 +2,15 @@ import {
   parse,
   RuntimeFailure,
   RuntimeTabSchema,
+  TabActivationSchema,
   WebUrlSchema,
   safeParse,
 } from '@agent-tabset/protocol';
-import type { ClientType, RuntimeTab } from '@agent-tabset/protocol';
+import type {
+  AdapterRisk,
+  ClientType,
+  RuntimeTab,
+} from '@agent-tabset/protocol';
 
 import type { Browser } from 'wxt/browser';
 import type { BrowserTab, BrowserWorkspace } from '../runtime/ports.js';
@@ -95,6 +100,51 @@ function browserTab(tab: Browser.tabs.Tab, tabId: number): BrowserTab {
   return browser;
 }
 
+export async function readTabActivation() {
+  const stored = await chrome.storage.local
+    .get('tab-activation')
+    .catch(() => ({}));
+  const result = safeParse(
+    TabActivationSchema,
+    Reflect.get(stored, 'tab-activation'),
+  );
+  return result.success ? result.output : 'smart';
+}
+
+export async function readAiWindow() {
+  return (await chrome.storage.local.get('ai-window'))['ai-window'] === true;
+}
+
+export async function readSplitWindows() {
+  return (
+    (await chrome.storage.local.get('split-windows'))['split-windows'] === true
+  );
+}
+async function openInAiWindow(url: string, owner?: string) {
+  const key =
+    owner && (await readSplitWindows())
+      ? 'ai-window-id:' + owner
+      : 'ai-window-id';
+  return navigator.locks.request('ai-window', async () => {
+    const id: unknown = (await chrome.storage.session.get(key))[key];
+    if (typeof id === 'number' && Number.isSafeInteger(id) && id >= 0) {
+      const existing = await chrome.windows.get(id).catch(() => undefined);
+      if (existing?.type === 'normal' && !existing.incognito)
+        return chrome.tabs.create({ url, windowId: id, active: false });
+    }
+    const win = await chrome.windows.create({
+      url,
+      focused: false,
+      type: 'normal',
+    });
+    const tab = win?.tabs?.[0];
+    if (!tab || win?.id === undefined)
+      throw new RuntimeFailure('INTERNAL_ERROR');
+    await chrome.storage.session.set({ [key]: win.id });
+    return tab;
+  });
+}
+
 export class ChromeWorkspace implements BrowserWorkspace {
   async list(): Promise<BrowserTab[]> {
     const tabs = await chrome.tabs.query({});
@@ -107,19 +157,26 @@ export class ChromeWorkspace implements BrowserWorkspace {
     url: string,
     agent: ClientType,
     groupId?: number,
+    owner?: string,
   ): Promise<RuntimeTab> {
     const existing =
       groupId === undefined ? undefined : await chrome.tabGroups.get(groupId);
-    const created = await chrome.tabs.create({
-      url: parse(WebUrlSchema, url),
-      active: false,
-      ...(existing ? { windowId: existing.windowId } : {}),
-    });
+    const target = parse(WebUrlSchema, url);
+    const created =
+      !existing && (await readAiWindow())
+        ? await openInAiWindow(target, owner)
+        : await chrome.tabs.create({
+            url: target,
+            active: false,
+            ...(existing ? { windowId: existing.windowId } : {}),
+          });
     if (created.id === undefined) throw new RuntimeFailure('INTERNAL_ERROR');
     try {
       const group = await chrome.tabs.group({
         tabIds: [created.id],
-        ...(groupId === undefined ? {} : { groupId }),
+        ...(groupId === undefined
+          ? { createProperties: { windowId: created.windowId } }
+          : { groupId }),
       });
       if (groupId === undefined)
         await chrome.tabGroups.update(group, {
@@ -144,12 +201,20 @@ export class ChromeWorkspace implements BrowserWorkspace {
       throw new RuntimeFailure('TAB_NOT_OWNED');
     await chrome.tabs.remove(tabId);
   }
-  async focus(tabId: number, expectedGroupId: number): Promise<void> {
+  async focus(
+    tabId: number,
+    expectedGroupId: number,
+    reason: 'explicit' | AdapterRisk,
+  ): Promise<void> {
+    const mode = reason === 'explicit' ? 'always' : await readTabActivation();
     const tab = await chrome.tabs.get(tabId);
     if (tab.groupId !== expectedGroupId)
       throw new RuntimeFailure('TAB_NOT_OWNED');
+    if (mode === 'background' || (mode === 'smart' && reason === 'READ'))
+      return;
     if (!tab.active) await chrome.tabs.update(tabId, { active: true });
-    await chrome.windows.update(tab.windowId, { focused: true });
+    if (reason === 'explicit')
+      await chrome.windows.update(tab.windowId, { focused: true });
   }
   watchOpenedTab(source: RuntimeTab) {
     const candidates = new Set<number>();

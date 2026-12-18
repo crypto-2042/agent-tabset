@@ -61,6 +61,6 @@ trusted-storage checks. The product minimum is therefore 140.0.7339.207, not 138
 
 ## Plugin checks
 
-Run `pnpm build:plugin` then `pnpm verify:plugin`. The smoke test uses a temporary home and an empty child PATH, checks the Codex working directory and requests the 14 tools and unpaired status. Run client installs from a fresh user profile when checking marketplace changes. Never use a daily pairing file in a test.
+Run `pnpm build:plugin` then `pnpm verify:plugin`. The smoke test uses a temporary home and an empty child PATH, checks the Codex working directory and requests the 15 tools and unpaired status. Run client installs from a fresh user profile when checking marketplace changes. Never use a daily pairing file in a test.
 
 Compare generated manifests, bundled Gateway and notices with Git before publication. Keep the Skill in `plugins/agent-tabset/skills/agent-tabset/SKILL.md` under direct version control. The [workflow](../.github/workflows/distribute.yml) checks for drift and uploads the unpacked extension as a GitHub artifact.

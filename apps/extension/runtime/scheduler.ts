@@ -21,8 +21,9 @@ interface Job {
   start: () => void;
   cancel: () => void;
 }
-// FIFO among eligible jobs; a busy Task never blocks another Task's queue head.
+// Prefer a different ready peer after each dispatch. Preserve order within a peer.
 export class ProviderScheduler {
+  private lastPeer: string | undefined;
   private readonly queued: Job[] = [];
   private readonly running = new Set<Job>();
   run<T>(
@@ -78,17 +79,22 @@ export class ProviderScheduler {
   }
   private drain(): void {
     while (this.running.size < PROVIDER_LIMITS.active) {
-      const index = this.queued.findIndex(
-        (job) =>
-          (!job.foreground ||
-            ![...this.running].some((active) => active.foreground)) &&
-          ![...this.running].some((active) => active.task === job.task) &&
-          [...this.running].filter((active) => active.peer === job.peer)
-            .length < PROVIDER_LIMITS.activePerPeer,
+      const eligible = (job: Job) =>
+        (!job.foreground ||
+          ![...this.running].some((active) => active.foreground)) &&
+        ![...this.running].some((active) => active.task === job.task) &&
+        [...this.running].filter((active) => active.peer === job.peer).length <
+          PROVIDER_LIMITS.activePerPeer;
+      let index = this.queued.findIndex(
+        (job) => job.peer !== this.lastPeer && eligible(job),
       );
+      if (index < 0) index = this.queued.findIndex(eligible);
       if (index < 0) return;
       const job = this.queued.splice(index, 1)[0];
-      if (job) job.start();
+      if (job) {
+        this.lastPeer = job.peer;
+        job.start();
+      }
     }
   }
 }

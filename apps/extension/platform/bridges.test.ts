@@ -157,6 +157,22 @@ describe('scoped live bridge routing', () => {
     expect(parse(RpcResponseSchema, socketB.frames[2]).connectionId).toBe(
       wireId,
     );
+    expect(first.identity()?.stats).toMatchObject({
+      requests: 1,
+      toolCalls: 0,
+      errors: 0,
+    });
+    expect(first.identity()?.stats?.lastResponseAt).toBeGreaterThan(0);
+    socketA.close();
+    expect(first.retryState()).toMatchObject({ attempts: 1, cause: 'closed' });
+    await connect(first, a);
+    expect(first.retryState()).toBeUndefined();
+    expect(first.identity()?.stats).toEqual({
+      requests: 0,
+      toolCalls: 0,
+      errors: 0,
+    });
+    expect(second.identity()?.stats?.requests).toBe(1);
     await first.close();
     await second.close();
   });
@@ -291,6 +307,11 @@ describe('scoped live bridge routing', () => {
         status: 'error',
         error: { code: 'REQUEST_TIMEOUT' },
       });
+      expect(peer.identity()?.stats).toMatchObject({
+        requests: 1,
+        errors: 1,
+        toolCalls: 0,
+      });
     } finally {
       vi.useRealTimers();
       await peer.close();
@@ -346,6 +367,7 @@ describe('scoped live bridge routing', () => {
 });
 
 class Peer implements BridgePeer {
+  socketOpen = true;
   status: 'connecting' | 'connected' | 'error' = 'connecting';
   closes = 0;
   fail = false;
@@ -393,6 +415,21 @@ describe('single-Gateway manager', () => {
       manager,
     };
   }
+  it('distinguishes pairing, transport and authentication without reconnecting', async () => {
+    const { manager, peers } = setupManager();
+    await manager.initialize();
+    expect(manager.diagnosticStatus()).toBe('unpaired');
+    await manager.configure(settings);
+    const peer = peers[0];
+    if (!peer) throw new Error('missing peer');
+    expect(manager.diagnosticStatus()).toBe('authenticated');
+    peer.status = 'connecting';
+    expect(manager.diagnosticStatus()).toBe('waiting');
+    peer.socketOpen = false;
+    expect(manager.diagnosticStatus()).toBe('offline');
+    peer.status = 'error';
+    expect(manager.diagnosticStatus()).toBe('error');
+  });
   it('keeps one live peer, replaces it on a new port and exposes no secrets', async () => {
     const { peers, manager } = setupManager();
     await manager.initialize();

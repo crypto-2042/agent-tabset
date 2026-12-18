@@ -1,4 +1,158 @@
 export const zh = {
+  'Enter an HTTPS site origin without a path.':
+    '请输入不含路径的 HTTPS 站点地址。',
+  'Market address': '市场地址',
+  'Use this market': '使用此市场',
+  'Includes disabled adapters': '含未启用的适配器',
+  'Task awaiting permission': '此任务等待授权',
+  'Review website permissions': '查看网站权限',
+  'Preview only. Task access is checked separately.':
+    '仅供预览，任务访问权限另行检查。',
+  'Review available update': '查看可用更新',
+  'Copy failed': '复制失败',
+  'Getting started': '首次使用引导',
+  'Check in Playground': '在体验页检查',
+  'Choose your assistant and pair the Gateway below.':
+    '在下方选择助手并配对网关。',
+  'Allow only the sites needed for your task.': '仅授权任务需要的网站。',
+  'Run pnpm fixture locally, then copy a demo prompt.':
+    '在本机运行 pnpm fixture，然后复制示例提示词。',
+  'Assistant switched': '助手已切换',
+  'Connection closed': '连接已关闭',
+  'Authentication failed': '认证失败',
+  'Transport error': '通信异常',
+  Pinned: '已置顶',
+  'Save or restore workspace': '保存或恢复工作空间',
+  'Review paths before saving locally. Queries and fragments are removed.':
+    '请检查路径后再保存到本机。查询参数和片段已移除。',
+  'Only recorded site home pages are available.': '仅能恢复已记录的网站首页。',
+  'Could not save workspace': '工作空间保存失败',
+  'Unpin and forget pages': '取消置顶并清除已保存页面',
+  'Pin and save pages': '置顶并保存页面',
+  'Open missing pages in this paused task?': '在此暂停的任务中打开缺失页面？',
+  'Restore missing pages': '恢复缺失页面',
+  'Create a new task with these pages and plan. Ask before acting.':
+    '根据以下页面和计划创建新任务。执行前请先确认。',
+  'Template copied': '模板已复制',
+  'Copy task template': '复制任务模板',
+  'Separate windows by assistant session': '按助手会话分别创建专用窗口',
+  'Refresh recommendations and check for adapter updates. Site matching stays local.':
+    '刷新网站推荐并检查适配器更新。网站匹配仅在本机进行。',
+  'Adapter index updated': '适配器目录已更新',
+  'No active adapters in this index': '目录中暂无可用适配器',
+  'Could not refresh the adapter index': '适配器目录更新失败',
+  'Refresh adapter index': '刷新适配器目录',
+  'View suggested adapter': '查看推荐适配器',
+  'Use a separate window for new AI tasks': '为新 AI 任务使用专用窗口',
+  'Tasks share a window in separate groups. Existing groups stay in place. Manage finished pages in History.':
+    '多个任务共用窗口，各自独立分组。已有分组保持原位，可在历史记录中整理已结束的页面。',
+  'Local connection': '本机连接',
+  'This adapter is already installed. Review it in Settings.':
+    '适配器已经安装，请在设置中查看。',
+  'The package could not be verified. Check the marketplace source.':
+    '无法验证安装包，请检查应用市场来源。',
+  'Finish or dismiss the pending adapter review first.':
+    '请先完成或取消待处理的适配器审核。',
+  'Wait a moment before requesting another adapter.':
+    '请稍等片刻，再申请其他适配器。',
+  'This offer expired. Request a fresh copy from the marketplace.':
+    '安装请求已过期，请返回应用市场重新申请。',
+  'No local Gateway found. Start your AI assistant, ask it to run browser_status, then connect again.':
+    '没有找到本地网关。请启动 AI 助手，让它运行 browser_status，再重新连接。',
+  'Open page to check the result': '打开页面核对结果',
+  'Updated at': '检查时间',
+
+  'Assistant summary': '助手提供的结果摘要',
+  'Run diagnostics': '运行诊断',
+  'Checking…': '正在检查…',
+  'Diagnostic results': '诊断结果',
+  Pairing: '网关配对',
+  'Not paired': '尚未配对',
+  'Check connection': '请检查连接',
+  'AI assistant': 'AI 助手',
+  Authenticated: '已认证',
+  'Waiting for a task': '等待发起任务',
+  'Adapter integrity': '适配器完整性',
+  'No issues found': '未发现异常',
+  'User scripts': '用户脚本',
+  'Not required': '当前无需开启',
+  'Start your assistant, then select Connect local Gateway below.':
+    '启动 AI 助手后，点击下方的“连接本地网关”。',
+  'Open your assistant and select Reconnect Gateway below.':
+    '请启动 AI 助手，然后点击下方的“重新连接网关”。',
+  'Review damaged adapters': '检查异常适配器',
+  'Enable Allow User Scripts in Chrome': '前往 Chrome 开启“允许用户脚本”',
+  'Could not check the extension. Reload Settings and run diagnostics again.':
+    '无法读取扩展状态。请刷新设置页后重新诊断。',
+  'Refresh task list': '刷新任务列表',
+  'Open Gateway settings': '打开网关设置',
+  'The action may have succeeded. Check the page before doing anything else. Do not submit again.':
+    '操作可能已经生效。请先核对页面结果，切勿重复提交。',
+  'The page took too long to respond. Check whether the action took effect before continuing.':
+    '等待响应超时。请先检查操作是否已经生效，再决定下一步。',
+  'The request was cancelled. Check the page for changes before continuing.':
+    '请求已取消。请检查页面是否发生变化，再继续操作。',
+  'Review site access on the task card or in Settings. Only allow sites you trust.':
+    '请在任务卡片或设置中查看网站权限，仅授权可信网站。',
+  'The page changed. Ask your assistant to check its tools again.':
+    '页面工具已变化，请让 AI 助手重新检查可用工具。',
+  'The page could not complete the request. Check the result before continuing.':
+    '页面未能正常响应。请先核对操作结果，再继续。',
+  'Check that the adapter is enabled and supports this page in Settings.':
+    '请在设置中确认适配器已启用且支持当前页面。',
+  'Open Chrome extension details and enable Allow User Scripts.':
+    '请在 Chrome 扩展程序详情中开启“允许用户脚本”。',
+  'An adapter failed verification. Remove it in Settings and review a trusted copy.':
+    '适配器校验失败。请在设置中移除它，再审核可信来源的安装包。',
+  'Open your AI assistant and run diagnostics in Gateway settings.':
+    '请启动 AI 助手，再到网关设置中运行诊断。',
+  'Open Gateway settings and connect your AI assistant again.':
+    '请前往网关设置，重新连接 AI 助手。',
+  'The assistant is paired with another extension. Run agent-tabset rebind, then connect again.':
+    '助手已和其他扩展配对。请运行 agent-tabset rebind 后重新连接。',
+  'Continue in the original assistant conversation.':
+    '请回到原来的 AI 助手会话继续。',
+  'Resume the task with an open page before continuing.':
+    '请确认任务中还有打开的网页，再恢复任务。',
+  'This task is no longer available. Ask your assistant to start a new task.':
+    '任务已不可用。请让 AI 助手新建任务。',
+  'Ask the original assistant to continue this finished task.':
+    '请让原会话中的 AI 助手续做这项已结束的任务。',
+  'This action is unavailable. Check the task status and its open pages.':
+    '当前无法执行此操作。请检查任务状态和仍在任务组中的页面。',
+  'The page was closed or moved. Ask your assistant to check the task pages.':
+    '页面已关闭或移出任务。请让助手重新检查任务中的页面。',
+  'Several actions are in progress. Wait for them to finish.':
+    '正在处理多项操作，请等待当前操作完成。',
+  'Open Finished and manage history to free up space.':
+    '请前往“已结束”管理历史记录以释放空间。',
+  'Something went wrong. Check the current state and run Gateway diagnostics.':
+    '操作遇到问题。请核对当前状态并运行网关诊断。',
+  'The information changed. Refresh and review it before continuing.':
+    '信息已变化，请刷新并重新确认后再继续。',
+  'Open an HTTP or HTTPS web page.': '请打开 HTTP 或 HTTPS 网页。',
+  'Check the information you entered and the current page.':
+    '请检查填写的信息和当前页面。',
+
+  'Tab activation': '标签页激活策略',
+  'When running tools': '执行工具时',
+  Smart: '智能激活',
+  'Always activate': '始终激活',
+  'Prefer background': '后台优先',
+  'Keep read-only tools in the background. Activate tabs for other tools.':
+    '只读工具在后台运行。写入、重大操作和未标明只读的工具会激活目标标签页。',
+  'Activate the target tab for every tool call.':
+    '每次调用工具时都激活目标标签页。',
+  'Leave the selected tab unchanged. Some tools may require a visible page.':
+    '执行工具时不主动切换标签页。部分工具可能需要页面可见才能运行。',
+  'Only an explicit focus request brings the browser window forward. Sites may open their own tabs.':
+    '只有明确要求聚焦时，扩展才会将浏览器窗口移到前台。网站仍可能自行打开新标签页。',
+  'Event log': '事件日志',
+  'Filter events': '筛选事件',
+  'Filtered events': '筛选后的事件',
+  'Errors only': '仅看错误',
+  'No matching events': '没有匹配的事件',
+  'Tool, error code or ID': '工具名、错误码或 ID',
   'Site access required for': '需要以下网站的访问权限',
   '. Review access on the task card.': '。请在任务卡片上审核权限。',
   'failed integrity verification. Review its installation before using it.':
@@ -19,7 +173,7 @@ export const zh = {
   'site grant': '项网站授权',
   disconnected: '已断开连接',
   call: '次调用',
-  'open page': '个打开的页面',
+  'open page': '个页面',
   Discovered: '已发现',
   'in tools': '用于工具调用',
   discovered: '个已发现',
@@ -80,13 +234,21 @@ export const zh = {
   'to run': '运行',
   '. Click Connect local Gateway below and allow access to 127.0.0.1.':
     '。点击下方的“连接本地网关”，允许访问 127.0.0.1。',
-  'Try your first task': '尝试第一个任务',
-  Copied: '已复制',
-  'Select the prompt above to copy it manually.':
-    '请选中上方提示词并手动复制。',
-  'Copy prompt': '复制提示词',
   'Connection error': '连接错误',
-  'Waiting for an agent': '等待智能体连接',
+  'Start a task in your AI assistant to establish a session.':
+    '请在 AI 助手中发起浏览器任务以建立连接。',
+  'Local endpoint': '本机连接地址',
+  'Gateway paired': '网关已配对',
+  'Site access granted': '已授予网站访问权限',
+  'Site access removed': '已移除网站访问权限',
+  'Settings saved': '设置已保存',
+  'All ports': '所有端口',
+  'This host only': '仅此主机',
+  'Includes subdomains': '含子域名',
+  'Disable or remove to block future calls. Reload affected pages to stop code already running.':
+    '停用或移除后会阻止后续调用。请重新加载相关页面以停止已运行的代码。',
+  Installation: '安装信息',
+  'Site scope': '网站范围',
   'No local Gateway answered on port 17890. Start your MCP client first, then try connecting again.':
     '端口 17890 上没有本地网关响应。请先启动 MCP 客户端再重试。',
   'Allow access to 127.0.0.1 when Chrome prompts so Settings can reach the local Gateway.':
@@ -109,17 +271,17 @@ export const zh = {
   'Replace this Gateway': '替换此网关',
   'Search again': '重新搜索',
   Cancel: '取消',
-  'Connection details': '连接详情',
-  'WebSocket · Port': 'WebSocket · 端口',
+  'This connection': '本次连接',
+  'Last response': '最近响应',
+  Requests: '请求数',
+  'Tool calls': '工具调用',
+  'RPC errors': '请求错误',
   of: '/',
   Previous: '上一页',
   Next: '下一页',
   'Not connected': '未连接',
   'Loading…': '加载中…',
   Adapters: '适配器',
-  Marketplace: '应用市场',
-  'Downloads allowed': '允许下载',
-  'Downloads off': '已关闭下载',
   Advanced: '高级',
   'Debug mode on': '调试模式已开启',
   'Debug mode off': '调试模式已关闭',
@@ -133,9 +295,6 @@ export const zh = {
   'Show developer details': '显示开发者详情',
   'Manage the tools available on matching pages. Changes apply to future calls.':
     '管理匹配页面上可用的工具。更改将在后续调用时生效。',
-  'Browse WebMCP Marketplace': '浏览 WebMCP 应用市场',
-  'No WebMCP Marketplace origin is configured in this build.':
-    '此版本未配置 WebMCP 应用市场地址。',
   'Review pending adapter': '审核待安装的适配器',
   'Loading adapters…': '正在加载适配器…',
   'All HTTP and HTTPS sites': '所有 HTTP 和 HTTPS 网站',
@@ -170,8 +329,6 @@ export const zh = {
   'Use HTTPS (uncheck for HTTP)': '使用 HTTPS（取消勾选则使用 HTTP）',
   'Include subdomains': '包含子域名',
   'Scope:': '范围：',
-  '— this host and its subdomains, all ports.': '— 此主机和子域名的所有端口。',
-  '— this host only, all ports.': '— 仅此主机的所有端口。',
   'Agents can call tools directly, including writes.':
     '智能体可以直接调用工具，包括写入操作。',
   'Allow pop-ups for this site': '允许此网站打开弹窗',
@@ -182,7 +339,6 @@ export const zh = {
   'No sites match your search.': '没有匹配的网站。',
   'No site access granted from Settings.': '尚未通过设置授予网站访问权限。',
   'Site grant': '网站授权',
-  '· All ports': '· 所有端口',
   'Remove access': '移除权限',
   'Site access grants': '网站授权',
   'Agents can use tools on allowed sites, including tools that change data.':
@@ -225,11 +381,11 @@ export const zh = {
   'The page could not be scanned for native WebMCP tools. Open the popup from the page itself so the extension has temporary access to it.':
     '无法扫描页面上的原生 WebMCP 工具。请在目标页面打开弹窗，授予扩展临时访问权限。',
   'No tools discovered yet': '尚未发现工具',
-  'The Task owns this page, but no tools have been discovered. Ask the agent to discover tools; if it failed, check site access in the panel.':
-    '此页面属于当前任务，但尚未发现工具。请让智能体发现工具。如果失败，请在侧边栏检查网站权限。',
+  'Ask your assistant to check this page for tools. You can review site access in the side panel.':
+    '请让 AI 助手重新检查页面工具，或在侧边栏查看网站权限。',
   'No native WebMCP tools': '没有原生 WebMCP 工具',
-  'This site exposes no native WebMCP tools and has no matching adapter.':
-    '此网站未提供原生 WebMCP 工具，也没有匹配的适配器。',
+  'Check Settings for an adapter that supports this site.':
+    '你可以在设置中查找适用于此网站的适配器。',
   'Previously discovered · checking this page…': '曾发现工具 · 正在检查页面…',
   'Previously discovered · no native tools reported on this page now':
     '曾发现工具 · 当前页面未报告原生工具',
@@ -238,26 +394,16 @@ export const zh = {
   'Native tool preview · ask the agent to discover tools for this task':
     '原生工具预览 · 请让智能体为此任务发现工具',
   'Native tool preview · this page is outside a task':
-    '原生工具预览 · 此页面不属于任何任务',
+    '仅供预览。请让 AI 助手在任务中打开此页面。',
   'Refresh tools': '刷新工具',
   'Could not inspect this page': '无法检查此页面',
   Retry: '重试',
   'Scanning page tools…': '正在扫描页面工具…',
-  'native ·': '个原生工具 ·',
-  'adapter tools.': '个适配器工具。',
-  'Discovery and site access are required for calls.':
-    '调用前需要发现工具并获得网站访问权限。',
-  'Ask your agent to open this page in a task.':
-    '请让智能体在任务中打开此页面。',
-  'Review installed adapters in Settings or look for a compatible adapter in the Marketplace.':
-    '在设置中查看已安装的适配器，或在应用市场中查找兼容的适配器。',
   Task: '任务',
   'AI agent': 'AI 智能体',
   'Site access required for this task.': '此任务需要网站访问权限。',
   'Review access in side panel': '在侧边栏审核权限',
   'Tool source': '工具来源',
-  'Native tools': '原生工具',
-  'Adapter tools': '适配器工具',
   'Could not read the AgentTabset runtime.': '无法读取 AgentTabset 运行状态。',
   'Download access was not granted.': '未获得下载权限。',
   'Could not request download access.': '无法请求下载权限。',
@@ -311,8 +457,6 @@ export const zh = {
   'No activity yet.': '暂无活动。',
   'local file': '本地文件',
   'not recorded': '未记录',
-  'Local file': '本地文件',
-  'Source not recorded': '未记录来源',
   'No sites': '无网站',
   'Can read and change matching pages using your signed-in session.':
     '可使用你的登录状态读取和修改匹配的页面。',
@@ -386,19 +530,19 @@ export const zh = {
   'Adapter status filter': '筛选适配器状态',
   'No installed adapters match the current filter.':
     '没有符合条件的已安装适配器。',
-  'Marketplace updates preserve the enabled/disabled state and run only on a later Agent discovery/call.':
-    '应用市场更新会保留启用或停用状态。新代码只会在智能体后续发现或调用工具时运行。',
   Enabled: '已启用',
   tool: '个工具',
   'Integrity:': '完整性：',
+  verified: '已验证',
+  failed: '失败',
   Disable: '停用',
   Enable: '启用',
   Remove: '移除',
   Details: '详情',
-  '· Downloaded from:': '· 下载自：',
+  '· Downloaded from:': '· 安装来源：',
   'Sites (all ports):': '网站（所有端口）：',
   'Excluded:': '已排除：',
-  'Exact Adapter origin:': '适配器精确来源：',
+  'Exact Adapter origin:': '适用网址：',
   'Publisher key ·': '发布者密钥 ·',
   Unsigned: '未签名',
   'Verify the key independently on first install. A signature alone cannot identify an author.':
@@ -474,14 +618,9 @@ export const zh = {
   Select: '选择',
   'Show more (': '显示更多 (',
   'remaining)': '项剩余)',
-  'Browser link not paired': '浏览器未配对',
-  'Connecting browser link': '正在连接浏览器',
-  'Browser link connected': '浏览器已连接',
-  'Browser link error': '浏览器连接错误',
   'Gateway:': '网关：',
   'Connection refresh:': '刷新连接：',
   Tasks: '任务',
-  'Connection settings': '连接设置',
   'task slots used.': '个任务名额已使用。',
   'Manage history in Finished to free space.':
     '请在“已结束”中管理历史记录以释放空间。',
@@ -489,14 +628,14 @@ export const zh = {
     '请完成并移除不再使用的任务以释放空间。',
   'Completed:': '已完成：',
   'View finished task': '查看已结束任务',
-  'Loading workspace…': '正在加载工作区…',
+  'Loading workspace…': '正在加载任务…',
   'No tasks yet.': '暂无任务。',
-  'Create a task from your connected MCP client.':
-    '请通过已连接的 MCP 客户端创建任务。',
-  'Start your MCP client to reconnect.': '启动 MCP 客户端以重新连接。',
-  'Pair AgentTabset to connect your MCP client.':
-    '请配对 AgentTabset 以连接 MCP 客户端。',
-  'Pair in Settings': '在设置中配对',
+  'Ask your AI assistant to open a page. You can follow its progress and pause it here.':
+    '让 AI 助手帮你打开一个网页。你可以在这里查看进度，随时暂停任务。',
+  'Open your AI assistant to reconnect.': '打开 AI 助手即可重新连接。',
+  'Connect your AI assistant in Settings to start a browser task.':
+    '连接 AI 助手后，就能在这里查看进度和暂停任务。',
+  'Pair in Settings': '前往设置连接',
   'Task state': '任务状态',
   'Active (': '进行中 (',
   'Finished (': '已结束 (',
@@ -507,13 +646,13 @@ export const zh = {
   'Site access could not be granted. Review the current tab again.':
     '无法授予网站访问权限。请重新审核当前标签页。',
   'Site access required:': '需要网站访问权限：',
-  'Review site access': '审核网站访问权限',
+  'Review site access': '查看授权范围',
   'Agents can call tools directly, including writes, on':
     '智能体可以直接调用工具（包括写入操作），范围为',
   'across all ports. If this tab changes, review again.':
     '的所有端口。若标签页发生变化，请重新审核。',
-  'Grant reviewed site access': '授予已审核的网站访问权限',
-  'Cancel site review': '取消网站审核',
+  'Grant reviewed site access': '允许访问此网站',
+  'Cancel site review': '取消',
   'The Gateway switched sessions or restarted for an upgrade. Return to the original agent to resume and rediscover tools.':
     '网关已切换会话或因升级重启。请返回原智能体以恢复任务并重新发现工具。',
   'Paused by request. Resume when you are ready.':
@@ -528,23 +667,14 @@ export const zh = {
   'Site access needed': '需要网站访问权限',
   'Browser active': '浏览器活动中',
   'Waiting to start': '等待开始',
-  'Browser idle': '浏览器空闲',
-  'Waiting for browser activity': '等待浏览器活动',
-  'Timed out': '已超时',
-  Cancelled: '已取消',
-  'Tool is no longer available on this page': '此页面上的工具已不可用',
-  'Browser tools are unavailable on this page': '此页面无法使用浏览器工具',
-  'This page has no supported tools': '此页面没有支持的工具',
-  'Matching adapter is disabled': '匹配的适配器已停用',
-  'Enable Allow User Scripts to use the adapter':
-    '请开启“允许用户脚本”以使用适配器',
+  'Browser idle': '暂时没有新操作',
+  'Waiting for browser activity': '等待助手操作网页',
   'No tools found': '未找到工具',
   'Tool call': '工具调用',
   Called: '已调用',
-  '· started': '· 已开始',
-  '· succeeded': '· 成功',
+  Running: '执行中',
+  Succeeded: '成功',
   'Page was still loading': '页面仍在加载',
-  'Could not discover tools': '无法发现工具',
   Closed: '已关闭',
   Detached: '已移出',
   'Completed task': '已完成任务',
@@ -557,11 +687,10 @@ export const zh = {
   'Show task details': '显示任务详情',
   'Browser history incomplete': '浏览器历史记录不完整',
   'Last recorded activity': '最后记录的活动',
-  'Last activity': '最近活动',
   'in loaded history': '在已加载的历史记录中',
   'attached tabs ·': '个关联标签页 ·',
   'completed calls in loaded history': '次已完成调用（已加载的历史记录）',
-  'Agent’s next step': '智能体的下一步',
+  'Agent’s next step': '下一步',
   'Current browser activity': '当前浏览器活动',
   'Latest progress': '最新进展',
   'Check the marketplace for a matching adapter. After installation ask your agent to discover tools again in this task.':
@@ -572,27 +701,24 @@ export const zh = {
   'No open tabs remain to resume this task.': '没有可恢复此任务的标签页。',
   'Hide details': '收起详情',
   'Task details': '任务详情',
-  'Open task activity': '打开任务活动',
+  'Open task activity': '查看调用记录',
   'Task overview': '任务概览',
   Created: '创建时间',
-  'Last browser activity': '最近浏览器活动',
-  'Browser history for this task is incomplete.':
-    '此任务的浏览器历史记录不完整。',
-  'No open tabs remain.': '没有仍打开的标签页。',
   'No pages yet. Ask the agent to open a page in this task.':
     '暂无页面。请让智能体在此任务中打开页面。',
   'Task pages': '任务页面',
+  Page: '页面',
   Pages: '页面',
   'Unnamed page': '未命名页面',
-  'In workspace': '在工作区内',
-  'Moved out of workspace': '已移出工作区',
+  'In workspace': '属于当前任务',
+  'Moved out of workspace': '已移出任务',
   'Focus tab': '切换到标签页',
   'Close tab': '关闭标签页',
-  Plan: '计划',
+  Plan: '任务计划',
   'Provided by the agent. Steps below show recorded browser activity.':
     '由智能体提供。下方步骤展示记录的浏览器活动。',
   'Execution steps': '执行步骤',
-  Steps: '步骤',
+  'No browser steps recorded.': '未记录到网页操作。',
   'Steps reflect the activity loaded for this task.':
     '步骤基于此任务已加载的活动。',
   'Developer details': '开发者详情',

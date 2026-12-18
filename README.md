@@ -67,6 +67,62 @@ Grant access in the side panel if needed. A page can have zero tools. To exercis
 
 **Settings → Language and theme** offers English (default), Simplified Chinese, and system (default), light or dark appearance. Preferences apply immediately across extension views.
 
+### Manage connections, adapters and site access
+
+Open Settings with the gear in the toolbar popup or side panel. Success messages disappear automatically. Errors remain available to read and dismiss.
+
+- **Gateway** always shows the paired local endpoint. Start a browser task to see the current authenticated assistant's name and icon. Requests count replies on this connection, including tool calls and errors. A new connection or assistant switch resets the counters.
+- **Adapters** shows the installed total and lists five entries per page. Select an entry to review its scope, tools and source, or to disable or remove it. Press Esc to close the dialog. Removing an adapter leaves shared site grants in place.
+- **Site access** lets you grant access by hostname. Review the protocol, subdomains and pop-up option before granting. Chrome covers all ports for the selected protocol. Search individual grants by host or protocol and browse 12 per page.
+- **Advanced** contains debug mode and marketplace downloads. The download option appears only in builds with a configured marketplace. Packages still require validation and user review.
+
+### Results and troubleshooting
+
+An assistant may include a result summary of up to 500 characters when completing a task. Finished tasks label this text as assistant-provided. It persists in local history until the task resumes or is removed. Omit secrets and private data. Manual completion and older clients do not generate summaries. Update both the extension and plugin to use the new optional field.
+
+Open **Settings → Gateway** to check pairing, local connection, assistant authentication, adapter integrity and User Scripts. If the connection is waiting for a task, start one in the assistant. Diagnostics inspect local state without requesting access, reconnecting or running page tools.
+
+After a timeout or ambiguous submission, **Open page to check the result** focuses the original attached task page without repeating the action. Verify what happened before continuing.
+
+### WebMCP Playground
+
+Run `pnpm fixture` and open [Playground](http://127.0.0.1:8787/) in a native WebMCP browser. Copy a prompt to your paired assistant and inspect the new task tabs. The examples update a number or [transfer a simulated order](docs/manual-multi-page-test.md). Reload resets the data.
+
+### Workspace and adapter suggestions
+
+Under **Settings → Advanced**, enable **Use a separate window for new AI tasks** to keep new task groups together. Existing groups stay put. Focus a page from the panel to inspect it. Finished pages remain open unless you explicitly close them.
+
+In **Settings → Advanced** enter the HTTPS origin of a compatible WebMCP Market, select **Use this market** and grant access. One market is active at a time. Reload existing market pages after switching. Revoke access through Chrome site permissions. With marketplace downloads allowed, select **Refresh adapter index** to cache the public catalog. Reopen the popup on a matching host to see up to three suggestions when no installed adapter applies. Open a listing to review it. Refresh again for catalog changes.
+
+### Setup and workspace recovery
+
+Gateway diagnostics appear automatically. After a disconnect, check the reason, retry count and next attempt time. Continue with the original owner and rediscover tools.
+
+- Expand **Save or restore workspace** on an active task. Finished cards show a numbered timeline. Continue work from your original assistant session. Review paths before pinning. Up to 20 distinct paths are saved locally without query strings or fragments. Paths can still contain sensitive data. Search history by saved hostname.
+- Confirm missing pages to reopen them in a paused task. Without a saved list or open tabs only site roots from loaded events are available. Form state depends on the site. Copy the task template to ask an assistant to start fresh.
+- Advanced settings can separate new windows by assistant session. Chrome login state and permissions remain shared.
+- The Native and Market tabs show tool counts. The number in parentheses after Market counts matching installed adapters. Disabled adapters count as installed but contribute no tools. Refresh the index and check Adapters for newer releases. Review permission changes before accepting a package.
+- Playground adds English and Chinese, light and dark themes, a paginated product search and recovery guidance. Switching languages resets the example.
+
+### Tab activation
+
+**Settings → Advanced → Tab activation** applies to native WebMCP and adapter calls, including tabs followed during the call. New task tabs open in the background.
+
+| Mode              | Read-only         | Write, consequential or unspecified |
+| ----------------- | ----------------- | ----------------------------------- |
+| Smart (default)   | Keep selected tab | Select target tab                   |
+| Always activate   | Select target tab | Select target tab                   |
+| Prefer background | Keep selected tab | Keep selected tab                   |
+
+Tool calls never request window focus. The side panel's **Focus tab** action and explicit `browser_tab_focus` requests bring the window forward. Chrome and websites can still select tabs themselves. Read-only hints do not restrict site permissions. If a tool needs a visible page, verify the previous outcome before considering another attempt.
+
+### Inspect tools and follow a task
+
+- **Toolbar badge** counts native WebMCP tools on the active page, plus any adapter tools already discovered for its task. Pages outside tasks can show a count when Chrome allows site access. Click the extension icon for a temporary preview, or refresh the popup if the page registered tools later. Previewing neither runs tools nor creates a task.
+- **Active** tasks can be paused directly. Pausing blocks further browser actions and attempts to cancel pending requests. Changes already made remain in place. After resuming, the assistant must rediscover tools. To finish manually, open **Task details** and confirm **Complete**. Pages stay open.
+- **Finished** tasks show the goal, the assistant's plan when supplied, recorded browser steps and a page list for multi-page tasks. To continue, ask the original assistant session to resume the task while at least one tab remains attached. Deleting an individual task closes tabs still in its group.
+- **Troubleshooting** starts in **Settings → Advanced → Show developer details**. Choose **Open task activity → Event log** on a task. Filter by tool name, call ID or error code, or select **Errors only**. The log shows one JSON record per loaded event. Review tool names and identifiers before sharing. Debug mode also enables local adapter imports.
+
 | Status             | Next step                                             |
 | ------------------ | ----------------------------------------------------- |
 | `unpaired`         | Connect the local Gateway in Settings.                |

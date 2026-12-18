@@ -1,5 +1,5 @@
 import { countLabel, language, t } from '../../ui/i18n.js';
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { MAX_TRACE_EVENTS, protocolError } from '@agent-tabset/protocol';
 import type {
   PanelSnapshot,
@@ -168,7 +168,7 @@ function PageChildLeaf({ child }: { child: DebugPageChild }) {
 function discoveryLabel(node: PageChildDiscoveryNode): string {
   if (node.navigationPending) return t('Waiting for page navigation');
   if (node.code === 'HOST_PERMISSION_REQUIRED')
-    return 'Site access required · HOST_PERMISSION_REQUIRED';
+    return `${t('Site access required')} · HOST_PERMISSION_REQUIRED`;
   if (node.code) return `${t('Discovery failed')} · ${node.code}`;
   if (node.reason) return `${t('No tools')} · ${node.reason}`;
   if (node.toolCount === undefined) return t('Discovered tools');
@@ -235,6 +235,81 @@ function TreeNodeView({ node }: { node: DebugTreeNode }) {
   );
 }
 
+function EventLog({ events }: { events: TraceEvent[] }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const needle = query.trim().toLowerCase();
+  const rows = open
+    ? events
+        .slice()
+        .reverse()
+        .flatMap((event) => {
+          if (
+            errorsOnly &&
+            !event.code &&
+            !event.type.endsWith('_FAILED') &&
+            event.status !== 'FAILED'
+          )
+            return [];
+          // Keep the shareable log limited to correlation, outcome and timing fields.
+          const line = JSON.stringify({
+            type: event.type,
+            time: new Date(event.timestamp).toISOString(),
+            status: event.status,
+            code: event.code,
+            reason: event.discoveryReason,
+            tabId: event.tabId,
+            callId: event.callId,
+            toolName: event.toolName,
+            toolCount: event.toolCount,
+            adapterId: event.adapterId,
+            durationMs: event.durationMs,
+            providerMs: event.providerMs,
+            tabWaitMs: event.tabWaitMs,
+            id: event.id,
+          });
+          return line.toLowerCase().includes(needle) ? [line] : [];
+        })
+    : [];
+  return (
+    <div class="event-log">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('Event log')} · {events.length}
+      </button>
+      {open && (
+        <>
+          <input
+            type="search"
+            aria-label={t('Filter events')}
+            placeholder={t('Tool, error code or ID')}
+            value={query}
+            onInput={(e) => setQuery(e.currentTarget.value)}
+          />
+          <label class="checkbox-row">
+            <input
+              type="checkbox"
+              checked={errorsOnly}
+              onChange={(e) => setErrorsOnly(e.currentTarget.checked)}
+            />
+            {t('Errors only')} · {rows.length}/{events.length}
+          </label>
+          {rows.length ? (
+            <textarea
+              readOnly
+              spellcheck={false}
+              aria-label={t('Filtered events')}
+              value={rows.join('\n')}
+            />
+          ) : (
+            <p>{t('No matching events')}</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Activity({
   events,
   total,
@@ -281,6 +356,7 @@ export function Activity({
     tabDetails,
     snapshot?.tools,
     snapshot?.adapters,
+    language,
   ]);
 
   const branches = scopedTree?.filter((node) => node.kind === 'page') ?? [];
@@ -345,6 +421,7 @@ export function Activity({
     snapshot?.tasks,
     snapshot?.tools,
     snapshot?.adapters,
+    language,
   ]);
 
   return (
@@ -378,6 +455,7 @@ export function Activity({
               {shortTime(latestIssue.timestamp)}
             </p>
           )}
+          {!!events.length && <EventLog events={events} />}
           {pages.size > 0 && (
             <ul
               class="discovery-summary"

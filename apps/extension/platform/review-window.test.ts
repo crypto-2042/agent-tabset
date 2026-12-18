@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { reviewBounds } from './review-window.js';
+import { expect, it, vi } from 'vitest';
+import { reviewBounds, openAdapterReview } from './review-window.js';
 
 it('centers relative to the opener including negative monitor coordinates', () => {
   expect(
@@ -14,4 +14,32 @@ it('fits a smaller window and leaves unknown coordinates to Chrome', () => {
     height: 510,
   });
   expect(reviewBounds({})).toEqual({ width: 540, height: 590 });
+});
+
+it('does not bring an unsolicited marketplace review to the foreground', async () => {
+  const create = vi.fn().mockResolvedValue({ tabs: [{ id: 4 }] });
+  const update = vi.fn();
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([{ id: 4, windowId: 3, url: 'review.html' }]);
+  vi.stubGlobal('chrome', {
+    runtime: { getURL: () => 'review.html' },
+    windows: {
+      get: vi.fn().mockResolvedValue({ type: 'popup' }),
+      create,
+      update,
+    },
+    tabs: { query, update: vi.fn() },
+  });
+  try {
+    await openAdapterReview(2);
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ focused: false }),
+    );
+    await openAdapterReview(2);
+    expect(update).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

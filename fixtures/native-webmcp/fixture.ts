@@ -284,3 +284,153 @@ if (status)
     ? `Native tools registered for ${page}`
     : 'Native WebMCP unavailable';
 export {};
+
+const sandbox = document.getElementById('sandbox');
+if (sandbox) sandbox.hidden = page !== '/';
+if (page === '/a') document.getElementById('source')?.removeAttribute('hidden');
+if (page === '/b') document.getElementById('target')?.removeAttribute('hidden');
+const single = document.getElementById('single');
+const multi = document.getElementById('multi');
+if (single)
+  single.textContent = `Create an AgentTabset task at ${location.origin}/, discover tools, read_value, add one with write_value and verify with read_value. Complete with a short summary.`;
+if (multi)
+  multi.textContent = `In one AgentTabset task discover tools on ${location.origin}/a and read_order. Open ${location.origin}/b in that task, discover tools and fill_order with the returned fields. Verify with read_order_form. If correct, submit_order once. Never retry an uncertain submission. Report the result and complete with a summary.`;
+document
+  .querySelectorAll<HTMLButtonElement>('[data-copy]')
+  .forEach((button) => {
+    button.onclick = async () => {
+      const prompt = document.getElementById(button.dataset['copy'] ?? '');
+      if (!prompt) return;
+      try {
+        await navigator.clipboard.writeText(prompt.textContent ?? '');
+        button.textContent =
+          document.documentElement.lang === 'zh' ? '已复制' : 'Copied';
+      } catch {
+        window.getSelection()?.selectAllChildren(prompt);
+        button.textContent =
+          document.documentElement.lang === 'zh'
+            ? '复制选中文字'
+            : 'Copy selected text';
+      }
+    };
+  });
+
+const products = ['Desk lamp', 'Desk mat', 'Desk organizer', 'Notebook'];
+const practice = document.getElementById('practice');
+if (practice) practice.hidden = page !== '/';
+const queryGuide = document.getElementById('search-guide');
+if (queryGuide)
+  queryGuide.textContent = `Open ${location.origin}/?products in a new task. Use search_products with query Desk and page 1, then page 2. Report all three matches.`;
+const productList = document.getElementById('products');
+if (productList)
+  for (const product of products) {
+    const row = document.createElement('li');
+    row.textContent = product;
+    productList.append(row);
+  }
+if (
+  page === '/' &&
+  new URLSearchParams(location.search).has('products') &&
+  available(context)
+) {
+  context.registerTool({
+    name: 'search_products',
+    description: 'Search the demo catalog, two results per page.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        page: { type: 'integer', minimum: 1, maximum: 2 },
+      },
+      required: ['query', 'page'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    execute(args) {
+      if (
+        !args ||
+        typeof args !== 'object' ||
+        !('query' in args) ||
+        typeof args.query !== 'string' ||
+        !('page' in args) ||
+        (args.page !== 1 && args.page !== 2)
+      )
+        throw new Error('Invalid search');
+      const term = args.query.toLowerCase();
+      const results = products.filter((item) =>
+        item.toLowerCase().includes(term),
+      );
+      return {
+        total: results.length,
+        items: results.slice((args.page - 1) * 2, args.page * 2),
+      };
+    },
+  });
+}
+const locale = document.querySelector<HTMLSelectElement>('#locale');
+const theme = document.querySelector<HTMLSelectElement>('#theme');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+function setTheme() {
+  const choice = theme?.value ?? 'auto';
+  document.documentElement.dataset['theme'] =
+    choice === 'auto' ? (dark.matches ? 'dark' : 'light') : choice;
+}
+if (theme) {
+  theme.value = localStorage.getItem('demo-theme') ?? 'auto';
+  theme.onchange = () => {
+    localStorage.setItem('demo-theme', theme.value);
+    setTheme();
+  };
+  dark.addEventListener('change', setTheme);
+  setTheme();
+}
+if (locale) {
+  locale.value = localStorage.getItem('demo-language') === 'zh' ? 'zh' : 'en';
+  locale.onchange = () => {
+    localStorage.setItem('demo-language', locale.value);
+    location.reload();
+  };
+  if (locale.value === 'zh') {
+    document.documentElement.lang = 'zh-CN';
+    const labels: Record<string, string> = {
+      'nav a[href="/"]': '体验区',
+      'nav a[href="/a"]': 'A / 订单',
+      'nav a[href="/b"]': 'B / 结算',
+      '#heading':
+        page === '/a'
+          ? '订单详情'
+          : page === '/b'
+            ? '模拟结算'
+            : '体验浏览器任务',
+      '#status': available(context) ? '原生工具已注册' : '原生 WebMCP 不可用',
+      '#sandbox small': '当前数值 · read_value / write_value',
+      '#source small': '示例订单 · read_order',
+      '#target small': '订单表单 · fill_order / read_order_form',
+      '#target small:last-of-type': '回执 · submit_order',
+      '#form': '尚未填写',
+      '#result': '尚未提交',
+      'body > h2': '复制提示词给已配对的助手',
+      'body > h2 + p':
+        '请使用支持原生 WebMCP 的 Chrome。按提示授予本地站点权限，在侧边栏查看页面、调用和结果。刷新或切换语言会重置示例，不产生真实订单。',
+      'section:nth-of-type(2) h2': '01 · 读取和更新',
+      'section:nth-of-type(2) small': '新任务页面中的数值应为 43。',
+      'section:nth-of-type(3) h2': '02 · 跨页面下单',
+      'section:nth-of-type(3) small':
+        '同一组内应有两个页面，B 页显示 ORD-1001 回执。',
+      '#single': `在 ${location.origin}/ 创建任务，使用 read_value 读取数值，用 write_value 加一并再次读取核对，完成任务并总结。`,
+      '#multi': `在同一任务中打开 ${location.origin}/a 读取订单，再到 ${location.origin}/b 填写并核对。确认正确后只提交一次，结果不明时先核对。完成任务并总结。`,
+      '#practice h2': '03 · 分页搜索商品',
+      '#search-guide': `打开 ${location.origin}/?products，用 search_products 搜索 Desk，读取第 1、2 页，汇总三个匹配项。`,
+      '#practice summary': '恢复任务',
+      '#practice details p':
+        '暂停任务，在设置中检查授权，再恢复任务。若提交超时，请先用 read_order_form 核对。',
+    };
+    for (const [selector, label] of Object.entries(labels)) {
+      const node = document.querySelector(selector);
+      if (node) node.textContent = label;
+    }
+    document.querySelectorAll('[data-copy]').forEach((node) => {
+      node.textContent = '复制提示词';
+    });
+  }
+}

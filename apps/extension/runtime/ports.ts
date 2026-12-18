@@ -1,4 +1,5 @@
 import type {
+  AdapterRisk,
   ClientType,
   RuntimeTab,
   SessionStore,
@@ -19,9 +20,18 @@ export type BrowserTab = RuntimeTab & {
 
 export interface BrowserWorkspace {
   list(): Promise<BrowserTab[]>;
-  open(url: string, agent: ClientType, groupId?: number): Promise<RuntimeTab>;
+  open(
+    url: string,
+    agent: ClientType,
+    groupId?: number,
+    owner?: string,
+  ): Promise<RuntimeTab>;
   close(tabId: number, expectedGroupId?: number): Promise<void>;
-  focus(tabId: number, expectedGroupId: number): Promise<void>;
+  focus(
+    tabId: number,
+    expectedGroupId: number,
+    reason: 'explicit' | AdapterRisk,
+  ): Promise<void>;
   watchOpenedTab(source: RuntimeTab): {
     next(): number | undefined;
     stop(): void;

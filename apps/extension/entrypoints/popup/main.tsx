@@ -1,7 +1,10 @@
+import { matches, readCatalog } from '../../platform/catalog.js';
+import type { Catalog } from '@agent-tabset/protocol';
+import { userError } from '../../ui/recovery.js';
+import { SettingsIcon } from '../../ui/settings-icon.js';
 import { countLabel, t, watchAppearance } from '../../ui/i18n.js';
 import { readLive, readAdapters } from '../../ui/panel-read.js';
-import { activeTab, scanPage } from './scan.js';
-import type { Scan, ScanTool } from './scan.js';
+import { scanPage } from '../../platform/native-webmcp.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { render } from 'preact';
 import {
@@ -21,6 +24,21 @@ import { AgentIcon, agentKind, agentLabel } from '../sidepanel/agent-icon.js';
 import '../../ui/style.css';
 import './popup.css';
 
+async function activeTab() {
+  const [current] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  });
+  if (current) return current;
+  const [focused] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+  });
+  return focused;
+}
+
+type Scan = Awaited<ReturnType<typeof scanPage>>;
+type ScanTool = Extract<Scan, { ok: true }>['tools'][number];
 type SourceTab = 'native' | 'adapter';
 type Risk = 'READ' | 'WRITE' | 'CONSEQUENTIAL';
 
@@ -406,11 +424,11 @@ function Popup() {
         if (scanOutcome.missingTab) {
           setError(t('No active page to inspect.'));
         } else if (liveFailed !== undefined && !scanOk) {
-          setError(safeError(scannerError(liveFailed)).message);
+          setError(userError(safeError(scannerError(liveFailed))));
         }
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setError(safeError(cause).message);
+        if (!cancelled) setError(userError(safeError(cause)));
       })
       .finally(() => {
         if (!cancelled) setRefreshing(false);
@@ -429,6 +447,25 @@ function Popup() {
         );
   const task = live?.tasks.find((item) => item.id === owned?.taskId);
   const currentUrl = safeParse(WebUrlSchema, currentTabUrl);
+  const market = live?.marketplace?.downloadEnabled
+    ? live.marketplace.origin
+    : undefined;
+  const [index, setIndex] = useState<Catalog>();
+  useEffect(() => {
+    let active = true;
+    if (market)
+      void readCatalog(market).then(
+        (value) => {
+          if (active) setIndex(value);
+        },
+        () => {
+          if (active) setIndex(undefined);
+        },
+      );
+    return () => {
+      active = false;
+    };
+  }, [market]);
   const site = currentUrl.success ? new URL(currentUrl.output) : undefined;
   const cached =
     currentTabId === undefined || owned === undefined
@@ -514,14 +551,12 @@ function Popup() {
           ? {
               title: t('No tools discovered yet'),
               body: t(
-                'The Task owns this page, but no tools have been discovered. Ask the agent to discover tools; if it failed, check site access in the panel.',
+                'Ask your assistant to check this page for tools. You can review site access in the side panel.',
               ),
             }
           : {
               title: t('No native WebMCP tools'),
-              body: t(
-                'This site exposes no native WebMCP tools and has no matching adapter.',
-              ),
+              body: t('Check Settings for an adapter that supports this site.'),
             };
 
   async function openPanel() {
@@ -530,7 +565,7 @@ function Popup() {
       if (windowId !== undefined) await chrome.sidePanel.open({ windowId });
       window.close();
     } catch (cause) {
-      setError(safeError(cause).message);
+      setError(userError(safeError(cause)));
     }
   }
 
@@ -540,7 +575,7 @@ function Popup() {
         window.close();
       },
       (cause: unknown) => {
-        setError(safeError(cause).message);
+        setError(userError(safeError(cause)));
       },
     );
   }
@@ -548,7 +583,7 @@ function Popup() {
   function openLocation(url: string) {
     void chrome.tabs.create({ url }).then(
       () => window.close(),
-      (cause: unknown) => setError(safeError(cause).message),
+      (cause: unknown) => setError(userError(safeError(cause))),
     );
   }
 
@@ -582,17 +617,7 @@ function Popup() {
   return (
     <main class="popup" aria-busy={refreshing ? 'true' : undefined}>
       <header class="popup-header">
-        <div class="popup-brand">
-          <h1>tabset</h1>
-          {live && (
-            <span
-              class="popup-connection-dot"
-              data-state={live.connection}
-              title={`${t('Gateway')}: ${live.connection}`}
-              aria-hidden="true"
-            />
-          )}
-        </div>
+        <h1>AgentTabset</h1>
         <div class="popup-actions">
           <button
             class="popup-icon"
@@ -646,21 +671,7 @@ function Popup() {
             title={t('Settings')}
             onClick={openSettingsPage}
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <SettingsIcon />
           </button>
         </div>
       </header>
@@ -691,25 +702,26 @@ function Popup() {
         </div>
       )}
 
-      {site && <p class="popup-site">{site.host}</p>}
-      {site &&
-        !refreshing &&
-        !error &&
-        (native.length || adapterCount ? (
-          <p class="popup-preview">
-            {native.length} {t('native ·')} {adapterCount} {t('adapter tools.')}{' '}
-            {owned
-              ? t('Discovery and site access are required for calls.')
-              : t('Ask your agent to open this page in a task.')}
-          </p>
-        ) : scan?.ok && !owned ? (
-          <p class="popup-preview">
-            {t(
-              'Review installed adapters in Settings or look for a compatible adapter in the Marketplace.',
-            )}
-          </p>
-        ) : null)}
-
+      {live?.debugMode && (
+        <div class="debug-meta">
+          tabId {currentTabId} · {live.connection} ·{' '}
+          {scan?.ok ? 'WebMCP OK' : scan?.code}
+          {owned && <div>taskId {owned.taskId}</div>}
+        </div>
+      )}
+      {market &&
+        index &&
+        site &&
+        !matchingAdapters.length &&
+        matches(index, site.hostname).map((item) => (
+          <button
+            key={item.detailPath}
+            class="ghost"
+            onClick={() => openLocation(market + item.detailPath)}
+          >
+            {t('View suggested adapter')} · {item.title}
+          </button>
+        ))}
       {owned && (
         <div class="popup-task">
           <span class="popup-agent-tile">
@@ -736,41 +748,46 @@ function Popup() {
           </button>
         </div>
       )}
-      {showSources && (
-        <nav class="popup-tabs" role="tablist" aria-label={t('Tool source')}>
-          {(
-            [
-              ['native', t('Native tools'), native.length],
-              ['adapter', t('Adapter tools'), adapterCount],
-            ] as const
-          ).map(([value, label, count]) => (
-            <button
-              key={value}
-              id={`popup-tab-${value}`}
-              role="tab"
-              aria-selected={visibleSource === value}
-              tabIndex={visibleSource === value ? 0 : -1}
-              aria-label={`${label}, ${countLabel(count, 'tool')}`}
-              onClick={() => setSource(value)}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                  event.preventDefault();
-                  switchTab(value === 'native' ? 'adapter' : 'native');
-                } else if (event.key === 'Home') {
-                  event.preventDefault();
-                  switchTab('native');
-                } else if (event.key === 'End') {
-                  event.preventDefault();
-                  switchTab('adapter');
-                }
-              }}
-            >
-              <span class="popup-tab-label">{label}</span>
-              <span class="popup-tab-count">{count > 99 ? '99+' : count}</span>
-            </button>
-          ))}
-        </nav>
-      )}
+      {site &&
+        hasData &&
+        !error &&
+        (native.length > 0 || adapterGroups.length > 0) && (
+          <nav class="popup-tabs" role="tablist" aria-label={t('Tool source')}>
+            {(
+              [
+                ['native', 'Native', native.length],
+                ['adapter', `Market (${adapterGroups.length})`, adapterCount],
+              ] as const
+            ).map(([value, label, count]) => (
+              <button
+                key={value}
+                id={`popup-tab-${value}`}
+                role="tab"
+                disabled={!showSources && visibleSource !== value}
+                aria-selected={visibleSource === value}
+                tabIndex={visibleSource === value ? 0 : -1}
+                aria-label={`${label}, ${countLabel(count, 'tool')}`}
+                onClick={() => setSource(value)}
+                onKeyDown={(event) => {
+                  if (!showSources) return;
+                  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                    event.preventDefault();
+                    switchTab(value === 'native' ? 'adapter' : 'native');
+                  } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    switchTab('native');
+                  } else if (event.key === 'End') {
+                    event.preventDefault();
+                    switchTab('adapter');
+                  }
+                }}
+              >
+                <span class="popup-tab-label">{label}</span>
+                <span class="popup-tab-count">{count}</span>
+              </button>
+            ))}
+          </nav>
+        )}
 
       {visibleSource === 'native' && nativeStatus && (
         <p class="popup-preview">{nativeStatus}</p>

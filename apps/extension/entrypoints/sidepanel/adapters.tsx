@@ -1,3 +1,4 @@
+import { Modal } from '../../ui/modal.js';
 import { countLabel, language, t } from '../../ui/i18n.js';
 import { Pagination } from '../../ui/pagination.js';
 import { SITE_POPUP_PERMISSION } from '../../platform/site-popups.js';
@@ -6,7 +7,6 @@ import type { PanelSend } from '../../ui/actions.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   parseAdapterBundle,
-  MAX_INSTALLED_ADAPTERS,
   MAX_ADAPTER_PACKAGE_BYTES,
   adapterChanges,
   canonicalJson,
@@ -30,12 +30,6 @@ function provenanceLabel(provenance: AdapterView['provenance']): string {
     return `marketplace ${provenance.origin}${provenance.packagePath}`;
   if (provenance.kind === 'local-import') return t('local file');
   return t('not recorded');
-}
-
-function shortProvenance(provenance: AdapterView['provenance']): string {
-  if (provenance.kind === 'marketplace') return t('Marketplace');
-  if (provenance.kind === 'local-import') return t('Local file');
-  return t('Source not recorded');
 }
 
 function siteHosts(matches: readonly string[]): string[] {
@@ -257,6 +251,13 @@ export function Adapters({
     [adapters],
   );
   const disabledCount = installedCount - enabledCount;
+  useEffect(() => {
+    if (installedCount < 2) {
+      setQuery('');
+      setStatusFilter('all');
+      setPage(0);
+    }
+  }, [installedCount]);
   const filteredAdapters = useMemo(() => {
     const list = adapters ?? [];
     const needle = query.trim().toLowerCase();
@@ -732,7 +733,7 @@ export function Adapters({
           {adapters && (
             <h3>
               {t('Installed (')}
-              {installedCount} {t('of')} {MAX_INSTALLED_ADAPTERS})
+              {installedCount})
             </h3>
           )}
           {adapters?.length === 0 && <p>{t('No adapters installed.')}</p>}
@@ -797,22 +798,12 @@ export function Adapters({
                 <InstalledAdapter
                   key={adapter.manifest.id}
                   adapter={adapter}
+                  debug={allowLocalImport}
                   onRemoved={setRemovedSites}
                   send={dispatch}
                 />
               ))}
           </div>
-          {installedCount > 0 && (
-            <small>
-              Disable/remove blocks future calls. Reload affected pages to stop
-              code that already ran.
-              {allowLocalImport
-                ? ' To update, import a package with the same adapter ID, review its changes and confirm Update reviewed adapter. New code runs only when a tool is called. Updating preserves the enabled/disabled state.'
-                : t(
-                    'Marketplace updates preserve the enabled/disabled state and run only on a later Agent discovery/call.',
-                  )}
-            </small>
-          )}
         </>
       )}
     </>
@@ -826,110 +817,148 @@ export function Adapters({
 
 function InstalledAdapter({
   adapter,
+  debug,
   onRemoved,
   send: dispatch,
 }: {
   adapter: AdapterView;
+  debug: boolean;
   onRemoved: (patterns: string[]) => void;
   send: PanelSend;
 }) {
   const action = useAction(dispatch);
   const send = action.run;
-  const toolCount = adapter.manifest.tools.length;
-  const sites = siteSummary(adapterPermissionPatterns(adapter.manifest));
+  const [open, setOpen] = useState(false);
+  const { manifest, enabled, integrity } = adapter;
+  const sites = siteSummary(adapterPermissionPatterns(manifest));
   return (
     <article
       class="adapter-row"
-      data-enabled={adapter.enabled ? 'true' : 'false'}
-      aria-label={`${t('Installed')} ${adapter.manifest.id}`}
+      data-enabled={enabled}
+      data-integrity={integrity}
+      aria-label={`${t('Installed')} ${manifest.id}`}
     >
-      {action.feedback}
-      <div class="settings-card-row">
-        <div class="settings-card-info">
-          <h3>
-            {adapter.manifest.name} · {adapter.manifest.version}
-          </h3>
-          <p class="adapter-meta-line">
-            <span
-              class={adapter.enabled ? 'adapter-state-on' : 'adapter-state-off'}
-            >
-              {adapter.enabled ? t('Enabled') : t('Disabled')}
+      <button
+        type="button"
+        class="adapter-open"
+        aria-haspopup="dialog"
+        aria-label={`${t('Details')} · ${manifest.name}`}
+        onClick={() => setOpen(true)}
+      >
+        <span class="adapter-initial" aria-hidden="true">
+          {Array.from(manifest.name.trim())[0]}
+        </span>
+        <span class="adapter-identity">
+          <strong>{manifest.name}</strong>{' '}
+          <span class="tag">v{manifest.version}</span>
+          {!enabled && <span class="tag">{t('Disabled')}</span>}
+          {integrity === 'failed' && (
+            <span class="integrity-warning">
+              {t('Adapter integrity check failed.')}
             </span>
-            {' · '}
-            <span>{sites}</span>
-            {' · '}
-            <span>{countLabel(toolCount, 'tool')}</span>
-            {' · '}
-            <span>{shortProvenance(adapter.provenance)}</span>
-            {' · '}
-            <span
-              class={
-                adapter.integrity === 'failed'
-                  ? 'adapter-integrity-failed'
-                  : undefined
-              }
-            >
-              {t('Integrity:')} {adapter.integrity}
-            </span>
-          </p>
-        </div>
-        <div class="action-row adapter-row-actions">
-          <button
-            class="ghost"
-            disabled={action.busy}
-            onClick={() => {
-              void send({
-                method: 'adapter.enable',
-                id: adapter.manifest.id,
-                enabled: !adapter.enabled,
-              });
-            }}
-          >
-            {adapter.enabled ? t('Disable') : t('Enable')}
-          </button>
-          <ConfirmButton
-            label={t('Remove')}
-            version={`${adapter.manifest.id}:${adapter.revision}:${adapter.enabled}:${adapter.integrity}`}
-            tone="ink"
-            disabled={action.busy}
-            onConfirm={() => {
-              void send({
-                method: 'adapter.remove',
-                id: adapter.manifest.id,
-              }).then((ok) => {
-                if (ok) onRemoved(adapterPermissionPatterns(adapter.manifest));
-              });
-            }}
-          />
-        </div>
-      </div>
-      <details class="adapter-details">
-        <summary>{t('Details')}</summary>
-        <div class="adapter-details-body">
-          {adapter.manifest.description && (
-            <p>{adapter.manifest.description}</p>
           )}
-          <p>ID: {adapter.manifest.id}</p>
-          <p>
-            {t('Author (declared in the package):')}{' '}
-            {adapter.manifest.author ?? t('Not supplied')}{' '}
-            {t('· Downloaded from:')} {provenanceLabel(adapter.provenance)}
-          </p>
-          <AdapterScope manifest={adapter.manifest} />
-          <AdapterToolList manifest={adapter.manifest} installed />
-          <small>
-            {t('Source SHA-256:')} {adapter.sourceDigest}
-          </small>
-          <small>
-            {t('Package SHA-256:')} {adapter.packageDigest}
-          </small>
-        </div>
-      </details>
+          <span class="adapter-sites">{sites}</span>
+        </span>
+        <span class="tool-total">
+          {countLabel(manifest.tools.length, 'tool')}
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+      {open && (
+        <Modal
+          title={manifest.name}
+          busy={action.busy}
+          onClose={() => {
+            action.clearFeedback();
+            setOpen(false);
+          }}
+        >
+          <div class="adapter-details-body">
+            <div class="tag-line">
+              <span class="tag">v{manifest.version}</span>
+              <span class="tag">{enabled ? t('Enabled') : t('Disabled')}</span>
+              <span
+                class={integrity === 'failed' ? 'integrity-warning' : 'tag'}
+              >
+                {t('Integrity:')} {t(integrity)}
+              </span>
+            </div>
+            {manifest.description && <p>{manifest.description}</p>}
+            <h4>{t('Site scope')}</h4>
+            <AdapterScope manifest={manifest} technical={debug} />
+            <h4>
+              {t('Tools')} · {manifest.tools.length}
+            </h4>
+            <AdapterToolList
+              manifest={manifest}
+              installed={adapter}
+              debug={debug}
+            />
+            <h4>{t('Installation')}</h4>
+            <p>
+              {t('Author (declared in the package):')}{' '}
+              {manifest.author ?? t('Not supplied')} {t('· Downloaded from:')}{' '}
+              {provenanceLabel(adapter.provenance)}
+            </p>
+            {debug && (
+              <div class="adapter-digests">
+                <small>ID: {manifest.id}</small>
+                <small>
+                  {t('Source SHA-256:')} {adapter.sourceDigest}
+                </small>
+                <small>
+                  {t('Package SHA-256:')} {adapter.packageDigest}
+                </small>
+              </div>
+            )}
+            <p>
+              {t(
+                'Disable or remove to block future calls. Reload affected pages to stop code already running.',
+              )}
+            </p>
+          </div>
+          {action.feedback}
+          <footer class="action-row">
+            <button
+              class="ghost"
+              disabled={action.busy}
+              onClick={() => {
+                void send({
+                  method: 'adapter.enable',
+                  id: manifest.id,
+                  enabled: !enabled,
+                });
+              }}
+            >
+              {enabled ? t('Disable') : t('Enable')}
+            </button>
+            <ConfirmButton
+              label={t('Remove')}
+              version={`${manifest.id}:${adapter.revision}:${enabled}:${integrity}`}
+              tone="ink"
+              disabled={action.busy}
+              onConfirm={() => {
+                void send({ method: 'adapter.remove', id: manifest.id }).then(
+                  (ok) => {
+                    if (ok) onRemoved(adapterPermissionPatterns(manifest));
+                  },
+                );
+              }}
+            />
+          </footer>
+        </Modal>
+      )}
     </article>
   );
 }
 
-function AdapterScope({ manifest }: { manifest: AdapterManifest }) {
+function AdapterScope({
+  manifest,
+  technical = true,
+}: {
+  manifest: AdapterManifest;
+  technical?: boolean;
+}) {
   return manifest.schemaVersion === 1 ? (
     <>
       <p>
@@ -946,15 +975,19 @@ function AdapterScope({ manifest }: { manifest: AdapterManifest }) {
       </p>
       {manifest.schemaVersion === 3 && (
         <>
-          <p>
-            {t('Publisher key ·')}{' '}
-            {manifest.publisher?.publicKey ?? t('Unsigned')}
-          </p>
-          <small>
-            {t(
-              'Verify the key independently on first install. A signature alone cannot identify an author.',
-            )}
-          </small>
+          {technical && (
+            <>
+              <p>
+                {t('Publisher key ·')}{' '}
+                {manifest.publisher?.publicKey ?? t('Unsigned')}
+              </p>
+              <small>
+                {t(
+                  'Verify the key independently on first install. A signature alone cannot identify an author.',
+                )}
+              </small>
+            </>
+          )}
           <h4>{t('Declared behavior')}</h4>
           <p>
             {['domRead', 'domWrite', 'openTabs', 'storage']
@@ -992,22 +1025,51 @@ function AdapterScope({ manifest }: { manifest: AdapterManifest }) {
 function AdapterToolList({
   manifest,
   installed,
+  debug = false,
 }: {
   manifest: AdapterManifest;
-  installed?: boolean;
+  installed?: AdapterView;
+  debug?: boolean;
 }) {
   const tools: AdapterToolDeclaration[] = manifest.tools;
   return (
     <ul class={installed ? 'adapter-tool-list' : undefined}>
       {tools.map((tool) => (
         <li key={tool.name}>
-          {tool.name} · {tool.risk}
-          {'inputSchema' in tool && (
+          {installed ? (
+            <div class="tool-heading">
+              <strong>
+                {!debug && 'title' in tool && tool.title
+                  ? tool.title
+                  : tool.name}
+              </strong>
+              <span class="tag" data-risk={tool.risk}>
+                {debug
+                  ? tool.risk
+                  : tool.risk === 'READ'
+                    ? t('Read-only')
+                    : tool.risk === 'WRITE'
+                      ? t('Write')
+                      : t('Consequential')}
+              </span>
+            </div>
+          ) : (
+            <>
+              {tool.name} · {tool.risk}
+            </>
+          )}
+          {installed &&
+            (tool.description ?? installed.toolDescriptions?.[tool.name]) && (
+              <p>
+                {tool.description ?? installed.toolDescriptions?.[tool.name]}
+              </p>
+            )}
+          {(!installed || debug) && 'inputSchema' in tool && (
             <details>
               <summary>
                 {tool.title ?? tool.name} {t('· Schemas')}
               </summary>
-              <p>{tool.description}</p>
+              {!installed && <p>{tool.description}</p>}
               <pre>
                 {JSON.stringify(
                   {
@@ -1022,7 +1084,8 @@ function AdapterToolList({
             </details>
           )}
           {manifest.schemaVersion !== 1 &&
-            ` · ${tool.pathMatches ?? t('All pages on this origin')}`}
+            (!installed || tool.pathMatches !== undefined || debug) &&
+            `${installed ? '' : ' · '}${tool.pathMatches ?? t('All pages on this origin')}`}
         </li>
       ))}
     </ul>

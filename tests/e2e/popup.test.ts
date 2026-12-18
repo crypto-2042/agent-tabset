@@ -217,7 +217,7 @@ test('popup keeps source labels readable with many tools', async () => {
     );
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
     await expect(
-      popup.getByRole('heading', { name: 'tabset', exact: true }),
+      popup.getByRole('heading', { name: 'AgentTabset', exact: true }),
     ).toBeVisible();
     await expect(
       popup.getByRole('button', { name: 'Open side panel' }),
@@ -235,27 +235,33 @@ test('popup keeps source labels readable with many tools', async () => {
       'Open side panel',
       'Settings',
     ]);
+    await expect(popup.getByText('example.test', { exact: true })).toHaveCount(
+      0,
+    );
     await expect(
-      popup.getByText('example.test', { exact: true }),
+      popup.getByRole('tab', { name: 'Native, 12 tools' }),
     ).toBeVisible();
     await expect(
-      popup.getByRole('tab', { name: 'Native tools, 12 tools' }),
+      popup.getByRole('tab', { name: 'Market (1), 12 tools' }),
     ).toBeVisible();
     await expect(
-      popup.getByRole('tab', { name: 'Adapter tools, 12 tools' }),
-    ).toBeVisible();
+      popup.getByRole('tab', { name: 'Native, 12 tools' }),
+    ).toContainText('Native');
     await expect(
-      popup.getByRole('tab', { name: 'Native tools, 12 tools' }),
-    ).toContainText('Native tools');
-    await expect(
-      popup.getByRole('tab', { name: 'Native tools, 12 tools' }),
+      popup.getByRole('tab', { name: 'Native, 12 tools' }),
     ).toContainText('12');
     const fits = await popup.evaluate(() => {
       const nav = document.querySelector('.popup-tabs');
-      return nav ? nav.scrollWidth <= nav.clientWidth : false;
+      return (
+        !!nav &&
+        nav.scrollWidth <= nav.clientWidth &&
+        Array.from(nav.querySelectorAll('.popup-tab-label')).every(
+          (label) => label.scrollWidth <= label.clientWidth,
+        )
+      );
     });
     expect(fits).toBe(true);
-    await popup.getByRole('tab', { name: 'Adapter tools, 12 tools' }).click();
+    await popup.getByRole('tab', { name: 'Market (1), 12 tools' }).click();
     const fixtureGroup = popup.locator(
       'section[aria-label="Adapter fixture-adapter"]',
     );
@@ -278,7 +284,7 @@ test('popup keeps source labels readable with many tools', async () => {
       }),
     );
     await popup.getByRole('button', { name: 'Refresh tools' }).click();
-    await popup.getByRole('tab', { name: 'Native tools, 12 tools' }).click();
+    await popup.getByRole('tab', { name: 'Native, 12 tools' }).click();
     await expect(
       popup.getByText('Previously discovered · this page could not be checked'),
     ).toBeVisible();
@@ -325,7 +331,7 @@ test('popup keeps source labels readable with many tools', async () => {
       );
       await popup.getByRole('button', { name: 'Refresh tools' }).click();
       await popup
-        .getByRole('tab', { name: `Adapter tools, ${count} tools` })
+        .getByRole('tab', { name: `Market (1), ${count} tools` })
         .click();
       await expect(
         popup.getByLabel('Adapter Jira route fixture'),
@@ -362,17 +368,33 @@ test('popup keeps source labels readable with many tools', async () => {
     await expect(popup.getByText('No tools discovered yet')).toBeVisible();
 
     const noTask = { ...live, tasks: [], tabs: [], tools: [] };
-    await popup.evaluate((next) => {
-      Reflect.set(globalThis, '__popupSnapshot', next);
-      Reflect.set(globalThis, '__popupScan', {
-        ok: true,
-        origin: 'https://example.test',
-        tools: [],
-      });
-    }, noTask);
+    await popup.evaluate(
+      (next) => {
+        Reflect.set(globalThis, '__popupSnapshot', next);
+        Reflect.set(globalThis, '__popupScan', {
+          ok: true,
+          origin: 'https://example.test',
+          tools: [],
+        });
+      },
+      {
+        ...noTask,
+        marketplace: {
+          origin: 'https://market.test',
+          downloadEnabled: true,
+          packagePathPrefix: '/packages/',
+        },
+      },
+    );
+    await worker.evaluate(
+      `chrome.storage.local.set({'catalog:https://market.test':{schemaVersion:1,entries:[{kind:'adapter',status:'active',domains:['example.test'],title:'Example',detailPath:'/adapters/example/'}]}})`,
+    );
     await popup.getByRole('button', { name: 'Refresh tools' }).click();
     await expect(
       popup.getByText('No native WebMCP tools', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      popup.getByRole('button', { name: 'View suggested adapter · Example' }),
     ).toBeVisible();
 
     await popup.evaluate(
@@ -386,6 +408,14 @@ test('popup keeps source labels readable with many tools', async () => {
       popup.getByText('Native tool preview · this page is outside a task'),
     ).toBeVisible();
     await expect(popup.getByText('read_0', { exact: true })).toBeVisible();
+    const capabilities = popup.getByRole('tablist', {
+      name: 'Tool source',
+    });
+    await expect(capabilities).toBeVisible();
+    await expect(capabilities.locator('.popup-tab-count')).toHaveText([
+      '12',
+      '0',
+    ]);
 
     // Unowned page with no native WebMCP tools, but multiple matching installed
     // marketplace adapters: popup switches to Third-party, groups tools by adapter,
@@ -474,9 +504,13 @@ test('popup keeps source labels readable with many tools', async () => {
     );
     await popup.getByRole('button', { name: 'Refresh tools' }).click();
     await expect(
-      popup.getByRole('tablist', { name: 'Tool source' }),
-    ).toHaveCount(0);
-    await expect(popup.getByText('github.com', { exact: true })).toBeVisible();
+      popup.getByRole('tab', { name: 'Market (2), 4 tools' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    await expect(popup.getByText('github.com', { exact: true })).toHaveCount(0);
+    await expect(capabilities.locator('.popup-tab-count')).toHaveText([
+      '0',
+      '4',
+    ]);
     await expect(
       popup.getByText('Installed · waiting for task discovery.'),
     ).toHaveCount(2);
@@ -590,6 +624,10 @@ test('popup keeps source labels readable with many tools', async () => {
     await expect(
       issuesGroup.getByText('Disabled', { exact: true }),
     ).toBeVisible();
+    await expect(capabilities.locator('.popup-tab-count')).toHaveText([
+      '0',
+      '2',
+    ]);
     await expect(
       issuesGroup.getByText('create_issue', { exact: true }),
     ).toHaveCount(0);

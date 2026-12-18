@@ -141,6 +141,12 @@ export const TaskNextStepSchema = v.pipe(
     return length >= 1 && length <= 200;
   }),
 );
+export const TaskSummarySchema = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(500),
+  v.check((value) => value.trim().length > 0),
+);
 export const TaskSchema = v.strictObject({
   id: TaskIdSchema,
   title: TitleSchema,
@@ -163,6 +169,7 @@ export const TaskSchema = v.strictObject({
     ),
   ),
   nextStep: v.exactOptional(TaskNextStepSchema),
+  summary: v.exactOptional(TaskSummarySchema),
   owner: v.strictObject({
     connectionId: ConnectionIdSchema,
     client: ClientIdentitySchema,

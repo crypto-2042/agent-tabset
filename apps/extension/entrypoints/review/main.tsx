@@ -1,3 +1,4 @@
+import { userError } from '../../ui/recovery.js';
 import { t, watchAppearance } from '../../ui/i18n.js';
 import { render } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
@@ -38,7 +39,7 @@ function Review() {
       if (!result.data) throw new RuntimeFailure('INTERNAL_ERROR');
       setData(result.data);
     } catch (cause) {
-      setError(safeError(cause).message);
+      setError(userError(safeError(cause)));
     }
   }
   useEffect(() => {
@@ -52,7 +53,7 @@ function Review() {
         await chrome.runtime.sendMessage(request),
       );
       if (!result.ok) {
-        onError?.(result.error.message);
+        onError?.(userError(result.error));
         if (request.method === 'adapter.offer_commit') await refresh();
         return false;
       }
@@ -60,7 +61,7 @@ function Review() {
       if (request.method === 'adapter.offer_review') await refresh();
       return true;
     } catch (cause) {
-      onError?.(safeError(cause).message);
+      onError?.(userError(safeError(cause)));
       return false;
     }
   };

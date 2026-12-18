@@ -69,10 +69,10 @@ export async function runNative(action: NativeAction): Promise<unknown> {
     const key = Symbol.for('AgentTabset.native.snapshot');
     const current = (): unknown => Reflect.get(window, key);
     let raw: unknown = await context.getTools();
-    // An async SPA can register just after the first empty read. Wait only on
-    // discovery. Never retry a callback or let page events schedule a call.
+    // An async SPA can register just after the first empty read. Wait only for
+    // metadata reads. Never retry a callback or let page events schedule a call.
     if (
-      action.kind === 'discover' &&
+      action.kind !== 'call' &&
       Array.isArray(raw) &&
       raw.length === 0 &&
       context instanceof EventTarget
@@ -221,11 +221,11 @@ function cancelNative(invocation: string): void {
   else Reflect.set(globalThis, invocation, true);
 }
 
-function bounded<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+function bounded<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const clean = () => {
       clearTimeout(timer);
-      signal.removeEventListener('abort', abort);
+      signal?.removeEventListener('abort', abort);
     };
     const abort = () => {
       clean();
@@ -235,7 +235,7 @@ function bounded<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       clean();
       reject(new RuntimeFailure('REQUEST_TIMEOUT'));
     }, 8000);
-    signal.addEventListener('abort', abort, { once: true });
+    signal?.addEventListener('abort', abort, { once: true });
     promise.then(
       (value) => {
         clean();
@@ -246,7 +246,7 @@ function bounded<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
         reject(new RuntimeFailure('WEBMCP_EXECUTION_FAILED'));
       },
     );
-    if (signal.aborted) abort();
+    if (signal?.aborted) abort();
   });
 }
 // Serialized into MAIN world. Keep this function self-contained: it only reports
@@ -279,6 +279,27 @@ export function parseNativeDiscovery(raw: unknown) {
     }
   }
   return parse(NativeDiscoverySchema, raw);
+}
+
+export async function scanPage(
+  tabId: number,
+): Promise<ReturnType<typeof parseNativeDiscovery>> {
+  try {
+    const [injected] = await bounded(
+      chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        world: 'MAIN',
+        func: runNative,
+        args: [{ kind: 'preview' }],
+      }),
+    );
+    return parseNativeDiscovery(injected?.result);
+  } catch (cause) {
+    return {
+      ok: false,
+      code: cause instanceof RuntimeFailure ? cause.code : 'WEBMCP_UNAVAILABLE',
+    };
+  }
 }
 
 export class NativeWebMcpProvider implements WebMcpProvider {

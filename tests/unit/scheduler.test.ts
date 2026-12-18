@@ -121,3 +121,26 @@ describe('bounded provider scheduling', () => {
     ).toBe(42);
   });
 });
+
+it('gives another waiting peer the next foreground slot', async () => {
+  const scheduler = new ProviderScheduler();
+  const first = gate();
+  const signal = new AbortController().signal;
+  const order: string[] = [];
+  const block = scheduler.run('a', 'one', signal, () => first.promise, true);
+  const ready = (peer: string) =>
+    scheduler.run(
+      peer,
+      peer,
+      signal,
+      () => {
+        order.push(peer);
+        return Promise.resolve();
+      },
+      true,
+    );
+  const waiting = [ready('a'), ready('b')];
+  first.release();
+  await Promise.all([block, ...waiting]);
+  expect(order).toEqual(['b', 'a']);
+});

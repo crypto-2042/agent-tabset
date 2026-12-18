@@ -1,3 +1,4 @@
+import { userError } from './recovery.js';
 import { readLive } from './panel-read.js';
 import {
   PanelRequestSchema,
@@ -51,7 +52,7 @@ export function useLiveSnapshot(options?: { onAdaptersDirty?: () => void }): {
     } catch (cause) {
       if (serial >= applied.current) {
         applied.current = serial;
-        setError(safeError(cause).message);
+        setError(userError(safeError(cause), live?.debugMode));
       }
     }
   };
@@ -70,13 +71,13 @@ export function useLiveSnapshot(options?: { onAdaptersDirty?: () => void }): {
         await chrome.runtime.sendMessage(parse(PanelRequestSchema, input)),
       );
       if (!response.ok) {
-        onError?.(response.error.message);
+        onError?.(userError(response.error, live?.debugMode));
         return false;
       }
-      void refreshRef.current?.request(['live']);
+      await refreshRef.current?.request(['live']);
       return true;
     } catch (cause) {
-      onError?.(safeError(cause).message);
+      onError?.(userError(safeError(cause), live?.debugMode));
       return false;
     }
   };

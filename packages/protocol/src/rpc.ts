@@ -5,12 +5,14 @@ import {
   MAX_TASK_PLAN_STEP_LENGTH,
 } from '@agent-tabset/domain';
 import * as v from 'valibot';
-import { AdapterIdSchema } from './adapter-package.js';
+import { MAX_INSTALLED_ADAPTERS } from './adapter-store.js';
+import { AdapterIdSchema, MAX_ADAPTER_MATCHES } from './adapter-package.js';
 import { ErrorCodeSchema, ProtocolErrorSchema } from './errors.js';
 import {
   ClientIdentitySchema,
   TaskSchema,
   TaskNextStepSchema,
+  TaskSummarySchema,
   TaskTabSchema,
   ToolDescriptorSchema,
 } from './models.js';
@@ -29,10 +31,15 @@ import {
 } from './primitives.js';
 
 export { PROTOCOL_VERSION } from './version.js';
+export const MAX_ADAPTER_SUMMARY_LENGTH = 200;
 export const MAX_RPC_BYTES = 512 * 1024;
 export const MAX_LIST_ITEMS = 1000;
 
+const discoveryDetail = {
+  detail: v.exactOptional(v.picklist(['compact', 'full'])),
+};
 export const TaskCreateParamsSchema = v.strictObject({
+  ...discoveryDetail,
   title: TitleSchema,
   description: v.exactOptional(
     v.pipe(v.string(), v.maxLength(MAX_TASK_DESCRIPTION_LENGTH)),
@@ -62,6 +69,7 @@ export const TaskSetNextStepParamsSchema = v.strictObject({
 });
 export const TaskListParamsSchema = v.strictObject({});
 export const TabOpenParamsSchema = v.strictObject({
+  ...discoveryDetail,
   taskId: TaskIdSchema,
   url: WebUrlSchema,
   // Auto-discovers tools by default; pass discover:false to skip discovery.
@@ -69,6 +77,8 @@ export const TabOpenParamsSchema = v.strictObject({
 });
 export const TabListParamsSchema = TaskGetParamsSchema;
 export const WebMcpDiscoverParamsSchema = v.strictObject({
+  ...discoveryDetail,
+  name: v.exactOptional(v.pipe(v.string(), v.minLength(1), v.maxLength(200))),
   taskId: TaskIdSchema,
   tabId: RuntimeIdSchema,
 });
@@ -131,6 +141,7 @@ export const ToolListResultSchema = v.strictObject({
 });
 // Composite discovery summary used by the Gateway's one-call create/open fast path.
 export const DiscoverySummarySchema = ToolListResultSchema;
+export type DiscoverySummary = v.InferOutput<typeof DiscoverySummarySchema>;
 // Gateway-composed fast-path results. The extension bridge still returns the plain
 // TaskResult/TabResult shapes; these describe what an MCP client receives when it uses
 // task_create with a URL or tab_open with discover:true.
@@ -180,7 +191,10 @@ export const operationSchemas = {
     result: TaskResultSchema,
   },
   browser_task_complete: {
-    params: TaskGetParamsSchema,
+    params: v.strictObject({
+      taskId: TaskIdSchema,
+      summary: v.exactOptional(TaskSummarySchema),
+    }),
     result: TaskResultSchema,
   },
   browser_task_create: {
@@ -192,6 +206,41 @@ export const operationSchemas = {
     result: TaskResultSchema,
   },
   browser_task_get: { params: TaskGetParamsSchema, result: TaskResultSchema },
+  browser_adapter_list: {
+    params: v.strictObject({}),
+    result: v.strictObject({
+      adapters: v.pipe(
+        v.array(
+          v.strictObject({
+            domain: v.pipe(
+              v.string(),
+              v.minLength(1),
+              v.maxLength(253),
+              v.check((host) => {
+                try {
+                  return new URL('https://' + host).hostname === host;
+                } catch {
+                  return false;
+                }
+              }),
+            ),
+            description: v.pipe(
+              v.array(
+                v.pipe(
+                  v.string(),
+                  v.minLength(1),
+                  v.maxLength(MAX_ADAPTER_SUMMARY_LENGTH),
+                ),
+              ),
+              v.minLength(1),
+              v.maxLength(MAX_INSTALLED_ADAPTERS),
+            ),
+          }),
+        ),
+        v.maxLength(MAX_INSTALLED_ADAPTERS * MAX_ADAPTER_MATCHES),
+      ),
+    }),
+  },
   browser_task_list: {
     params: TaskListParamsSchema,
     result: TaskListResultSchema,
@@ -272,6 +321,10 @@ export const RpcRequestSchema = v.variant('method', [
   ),
   request('browser_task_get', operationSchemas['browser_task_get'].params),
   request('browser_task_list', operationSchemas['browser_task_list'].params),
+  request(
+    'browser_adapter_list',
+    operationSchemas['browser_adapter_list'].params,
+  ),
   request('browser_tab_open', operationSchemas['browser_tab_open'].params),
   request('browser_tab_list', operationSchemas['browser_tab_list'].params),
   request(
@@ -306,6 +359,10 @@ export const RpcSuccessSchema = v.variant('method', [
   ),
   response('browser_task_get', operationSchemas['browser_task_get'].result),
   response('browser_task_list', operationSchemas['browser_task_list'].result),
+  response(
+    'browser_adapter_list',
+    operationSchemas['browser_adapter_list'].result,
+  ),
   response('browser_tab_open', operationSchemas['browser_tab_open'].result),
   response('browser_tab_list', operationSchemas['browser_tab_list'].result),
   response(

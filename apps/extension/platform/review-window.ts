@@ -22,6 +22,7 @@ export function reviewBounds(parent: {
 export async function openAdapterReview(
   parentId?: number,
 ): Promise<number | undefined> {
+  const explicit = parentId === undefined;
   const base = chrome.runtime.getURL('/review.html');
   const url = base + '#' + crypto.randomUUID();
   try {
@@ -35,24 +36,25 @@ export async function openAdapterReview(
       (item) => item.url === base || item.url?.startsWith(base + '#'),
     );
     if (tab?.id !== undefined) {
-      await chrome.tabs.update(tab.id, { url, active: true });
+      await chrome.tabs.update(tab.id, { url, active: explicit });
       const existing = await chrome.windows.get(tab.windowId);
-      await chrome.windows.update(tab.windowId, {
-        focused: true,
-        ...(existing.type === 'popup' ? bounds : {}),
-      });
+      if (explicit)
+        await chrome.windows.update(tab.windowId, {
+          focused: true,
+          ...(existing.type === 'popup' ? bounds : {}),
+        });
       return tab.id;
     }
     const created = await chrome.windows.create({
       type: 'popup',
       url,
       ...bounds,
-      focused: true,
+      focused: explicit,
     });
     return created?.tabs?.[0]?.id;
   } catch {
     return (
-      await chrome.tabs.create({ url, active: true }).catch(() => undefined)
+      await chrome.tabs.create({ url, active: explicit }).catch(() => undefined)
     )?.id;
   }
 }

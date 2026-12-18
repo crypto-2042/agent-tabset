@@ -17,6 +17,52 @@ test('language and theme follow Settings across extension pages', async () => {
     const panel = await context.newPage();
     await panel.goto(new URL('/sidepanel.html', worker.url()).href);
     const settings = await openSettings(panel);
+    await settings.getByRole('link', { name: 'Advanced' }).click();
+    const separate = settings.getByLabel(
+      'Use a separate window for new AI tasks',
+    );
+    await expect(separate).toHaveRole('switch');
+    await expect(separate).not.toBeChecked();
+    await separate.click();
+    await expect(separate).toBeChecked();
+    const split = settings.getByLabel('Separate windows by assistant session');
+    await expect(split).toHaveRole('switch');
+    await split.click();
+    await expect(split).toBeChecked();
+    expect(
+      await settings.evaluate(
+        "chrome.runtime.sendMessage({method:'workspace.restore',taskId:crypto.randomUUID(),pages:['https://example.test/']})",
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } });
+    await expect
+      .poll(() => settings.evaluate("chrome.storage.local.get('ai-window')"))
+      .toMatchObject({ 'ai-window': true });
+    expect(
+      await panel.evaluate(
+        "chrome.runtime.sendMessage({method:'ai_window.set',enabled:false})",
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } });
+    const mode = settings.getByLabel('When running tools');
+    await expect(mode).toHaveValue('smart');
+    const activation = settings.locator('#section-tab-activation');
+    const height = await activation.evaluate((section) => section.clientHeight);
+    await mode.selectOption('background');
+    await expect(mode).toHaveAttribute('aria-busy', 'false');
+    await expect(activation.locator('[role=status]')).toHaveCount(0);
+    expect(await activation.evaluate((section) => section.clientHeight)).toBe(
+      height,
+    );
+    await expect(settings.getByText(/Leave the selected tab/)).toBeVisible();
+    await settings.reload();
+    await expect(separate).toBeChecked();
+    await expect(mode).toHaveValue('background');
+    expect(
+      await panel.evaluate(
+        "chrome.runtime.sendMessage({method:'tab_activation.set',mode:'always'})",
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } });
+    await mode.selectOption('always');
+    await expect(settings.getByText(/Activate the target tab/)).toBeVisible();
     await settings.getByRole('link', { name: 'Language and theme' }).click();
     await expect(
       settings.getByRole('combobox', { name: 'Language', exact: true }),

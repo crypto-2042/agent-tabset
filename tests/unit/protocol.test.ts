@@ -96,6 +96,7 @@ const cases = [
   { method: 'browser_task_pause', params: { taskId }, result: { task } },
   { method: 'browser_task_resume', params: { taskId }, result: { task } },
   { method: 'browser_task_complete', params: { taskId }, result: { task } },
+  { method: 'browser_adapter_list', params: {}, result: { adapters: [] } },
   { method: 'browser_task_list', params: {}, result: { tasks: [task] } },
   {
     method: 'browser_tab_open',
@@ -174,6 +175,19 @@ describe('versioned protocol', () => {
           status: 'error',
           result,
           error,
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  it.each(['', '   ', 'x'.repeat(501), 42, null])(
+    'rejects invalid completion summaries %j',
+    (summary) => {
+      expect(
+        safeParse(RpcRequestSchema, {
+          ...envelope,
+          method: 'browser_task_complete',
+          params: { taskId, summary },
         }).success,
       ).toBe(false);
     },
@@ -614,4 +628,22 @@ it('bounds and validates history deletion separately from the general panel prot
   expect(
     safeParse(HistoryRequestSchema, { ...request, closeTabs: 'false' }).success,
   ).toBe(false);
+});
+
+it('accepts only sanitized workspace paths', () => {
+  const request = (page: string) =>
+    safeParse(PanelRequestSchema, {
+      method: 'workspace.restore',
+      taskId: crypto.randomUUID(),
+      pages: [page],
+    }).success;
+  expect(request('https://example.test/a')).toBe(true);
+  for (const url of [
+    'https://example.test/?secret=value',
+    'https://example.test/#fragment',
+    'https://a:b@example.test/',
+    'file:///private',
+    'javascript:alert(1)',
+  ])
+    expect(request(url)).toBe(false);
 });

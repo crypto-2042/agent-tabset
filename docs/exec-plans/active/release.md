@@ -1,6 +1,24 @@
-# Public release 0.1.0
+# Public release 0.2.0
 
 - Use a single default branch, committed plugin and a Chrome artifact built by Actions.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
 - Before publishing, check [dependencies](../../../TECH_STACK.md), versions, credentials, local paths, [tests](../../TESTING.md) and plugin reproducibility.
 - After publishing, verify the first Actions run and install from GitHub with separate client profiles. Check the release number in Chrome and browser_status.
+- Implemented grouped Settings and popup controls, simplified task cards and a debug-only event filter. The toolbar now previews native tools on accessible active pages independently of task membership. Task discovery and invocation retain their existing authorization checks.
+- Moved installed adapter details and site grants into native dialogs. Settings now groups marketplace downloads under Advanced and expands Gateway details by default. The popup and panel share the Settings icon. Download authorization, package checks and installation review remain mandatory.
+- Gateway now shows the active assistant and per-connection response counts with no disclosure control. Active tasks keep pause and resume at hand, with completion in details. Finished cards separate the plan from recorded activity and list multiple pages. Follow-ups remain available to the original owner through MCP.
+- Separated automatic tab selection from explicit window focus. Settings owns the smart, always and background modes for calls and followed tabs. All paths recheck group membership.
+- Added optional assistant completion summaries, a Settings-only local Gateway diagnostic and localized recovery guidance. Resuming clears the prior summary. Recovery never replays a page operation.
+- Added a local WebMCP Playground, opt-in session window for new task groups, offline host matching from a manually refreshed market index and optional compact MCP discovery with exact-name schema lookup. Existing clients retain full responses. See the response-token baseline in docs/PROTOCOL.md.
+
+## Workspace and setup iteration
+
+- Added retry visibility, timeline risk and duration labels, discovery deduplication and a site preview summary.
+- Added explicit local pins, path recovery for paused tasks, copyable templates, history host search, optional per-owner windows and peer-aware provider scheduling.
+- Added catalog update hints through the existing review flow. Downgrade stays blocked. Playground adds language and theme selection, search pagination and recovery guidance.
+- Removed first-use guidance. Gateway diagnostics load automatically. Settings supports selecting a market and keeps Chrome grant checks. Popup counts stay expanded and finished tasks use a numbered timeline without workspace controls.
+- Adapter CLI work belongs with the market project. Agent-side performance reporting and finer site policy are deferred.
+- Bootstrapping open market tabs now runs after worker readiness to avoid a circular wait on the active-market check. The popup counts matching adapters separately from the WebMCP tools they provide.
+- Combined source selection and counts into Native and Market WebMCP tabs. Advanced settings use window switches and keep the selected activation mode visible while saving. Manual index refresh powers recommendations and update checks.
+- Added authenticated, task-free `browser_adapter_list` discovery with per-host descriptions. Page discovery and invocation checks remain unchanged.
+- Side panel steps show outcome, risk and duration tags. Single-page steps stay flat. Multi-page steps nest under consecutive page headings in execution order.

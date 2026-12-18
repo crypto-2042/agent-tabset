@@ -94,7 +94,7 @@ describe('marketplace origin configuration', () => {
     expect(csp).not.toMatch(/https:(\s|$)/);
     expect(csp).not.toContain('*://');
     expect(csp.split('connect-src ')[1]).toBe(
-      `ws://127.0.0.1:* http://127.0.0.1:* ${origin}`,
+      `ws://127.0.0.1:* http://127.0.0.1:* ${origin} https://*/packages/ https://*/catalog/v1/index.json`,
     );
     // An unconfigured fixture keeps the loopback-only policy exactly as it was.
     expect(marketplaceCsp(undefined)).toBe(

@@ -137,9 +137,20 @@ export function marketplaceCsp(origin: string | undefined): string {
   const connect = [
     'ws://127.0.0.1:*',
     'http://127.0.0.1:*',
-    ...(origin ? [origin] : []),
+    ...(origin
+      ? [
+          origin,
+          'https://*/packages/',
+          'https://*/catalog/v1/index.json',
+          ...(origin.startsWith('http:')
+            ? [
+                'http://localhost:*/packages/',
+                'http://localhost:*/catalog/v1/index.json',
+              ]
+            : []),
+        ]
+      : []),
   ];
-  // script-src and the user-script world CSP are unchanged: only this exact origin is
-  // added to connect-src, never `https:` or a wildcard.
+  // Custom markets need only the catalog and immutable package paths. The worker checks the selected origin.
   return `script-src 'self'; object-src 'self'; connect-src ${connect.join(' ')}`;
 }
