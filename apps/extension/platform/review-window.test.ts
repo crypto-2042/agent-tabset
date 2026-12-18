@@ -16,7 +16,7 @@ it('fits a smaller window and leaves unknown coordinates to Chrome', () => {
   expect(reviewBounds({})).toEqual({ width: 540, height: 590 });
 });
 
-it('does not bring an unsolicited marketplace review to the foreground', async () => {
+it('focuses reviews explicitly opened from extension controls', async () => {
   const create = vi.fn().mockResolvedValue({ tabs: [{ id: 4 }] });
   const update = vi.fn();
   const query = vi
@@ -26,6 +26,7 @@ it('does not bring an unsolicited marketplace review to the foreground', async (
   vi.stubGlobal('chrome', {
     runtime: { getURL: () => 'review.html' },
     windows: {
+      getLastFocused: vi.fn().mockResolvedValue({}),
       get: vi.fn().mockResolvedValue({ type: 'popup' }),
       create,
       update,
@@ -33,12 +34,15 @@ it('does not bring an unsolicited marketplace review to the foreground', async (
     tabs: { query, update: vi.fn() },
   });
   try {
-    await openAdapterReview(2);
+    await openAdapterReview();
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ focused: false }),
+      expect.objectContaining({ focused: true }),
     );
-    await openAdapterReview(2);
-    expect(update).not.toHaveBeenCalled();
+    await openAdapterReview();
+    expect(update).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({ focused: true }),
+    );
   } finally {
     vi.unstubAllGlobals();
   }

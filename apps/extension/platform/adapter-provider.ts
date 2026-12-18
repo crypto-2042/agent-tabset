@@ -27,7 +27,7 @@ import type { Task } from '@agent-tabset/domain';
 import { requireOwnedTab } from '@agent-tabset/domain';
 import type { AdapterRepository } from '../runtime/adapters.js';
 import type { RuntimeRepository, BrowserWorkspace } from '../runtime/ports.js';
-import type { WebMcpProvider } from '../runtime/webmcp.js';
+import type { ReportStage, WebMcpProvider } from '../runtime/webmcp.js';
 
 export async function userScriptsAvailable(): Promise<boolean> {
   try {
@@ -82,6 +82,7 @@ export function adapterProgram(
           tools.some(other => other.name === tool.name)) throw new Error('Invalid tool registration');
       tools.push(tool);
     }});
+    let stage = 'adapter_init';
     try {
       await (async (toolManager,defineTool,agentTabset) => {\n${source}\n})(toolManager,toolManager.registerTool,scope?.declared ? undefined : toolManager);
       const action = ${JSON.stringify(call)};
@@ -90,8 +91,18 @@ export function adapterProgram(
       const tool = matches[0];
       if (!inScope()) return { ok: false, code: 'WEBMCP_TOOL_NOT_FOUND' };
       if (controller.signal.aborted || Date.now() >= deadline) return { ok: false, code: 'REQUEST_CANCELLED' };
+      stage = 'callback';
       return { ok: true, value: await tool.execute(action.arguments, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(1, deadline - Date.now()))]) }) };
-    } catch { return { ok: false, code: 'WEBMCP_EXECUTION_FAILED' }; }
+    } catch (error) {
+      let exception = 'Unknown';
+      try {
+        if (error instanceof Error) {
+          const name = error.name;
+          if (typeof name === 'string' && name.length <= 20) exception = name;
+        }
+      } catch {}
+      return { ok: false, code: 'WEBMCP_EXECUTION_FAILED', fault: { stage, exception } };
+    }
     finally { delete globalThis[invocation]; }
   })()`;
 }
@@ -237,6 +248,7 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
     documentId: string,
     signal: AbortSignal,
     call: AdapterCall,
+    report?: ReportStage,
   ): Promise<unknown> {
     const worldId = `adapter-${record.revision}`;
     const invocation = `agent-tabset-call:${crypto.randomUUID()}`;
@@ -289,6 +301,7 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
         }
       }
       if (signal.aborted) throw new RuntimeFailure('REQUEST_CANCELLED');
+      report?.('script');
       launched = true;
       const results = await bounded(
         chrome.userScripts.execute({
@@ -318,12 +331,14 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
         result.error
       )
         throw new RuntimeFailure('WEBMCP_EXECUTION_FAILED');
+      report?.('recheck');
       const [, currentDocumentId] = await Promise.all([
         this.guard(taskId, tab, record.revision, call.name),
         this.document(tab, signal),
       ]);
       if (currentDocumentId !== documentId)
         throw new RuntimeFailure('WEBMCP_TOOL_NOT_FOUND');
+      report?.('decode');
       const value = parse(JsonValueSchema, result.result);
       if (encoder.encode(JSON.stringify(value)).byteLength > 256 * 1024)
         throw new RuntimeFailure('WEBMCP_EXECUTION_FAILED');
@@ -467,10 +482,11 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
     tool: ToolDescriptor,
     args: { [key: string]: JsonValue },
     signal: AbortSignal,
+    report?: ReportStage,
   ): Promise<ProviderCallResult> {
     if (signal.aborted) throw new RuntimeFailure('REQUEST_CANCELLED');
     if (tool.source === 'native')
-      return this.native.execute(tab, tool, args, signal);
+      return this.native.execute(tab, tool, args, signal, report);
     const { record } = await this.guard(
       tool.taskId,
       tab,
@@ -489,12 +505,23 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
     if (!declared) throw new RuntimeFailure('ADAPTER_NOT_AVAILABLE');
     const result = parse(
       NativeCallSchema,
-      await this.run(tool.taskId, tab, record, tool.documentId, signal, {
-        name: tool.name,
-        arguments: args,
-      }),
+      await this.run(
+        tool.taskId,
+        tab,
+        record,
+        tool.documentId,
+        signal,
+        {
+          name: tool.name,
+          arguments: args,
+        },
+        report,
+      ),
     );
-    if (!result.ok) throw new RuntimeFailure(result.code);
+    if (!result.ok) {
+      report?.(result.fault?.stage ?? 'adapter_init', result.fault?.exception);
+      throw new RuntimeFailure(result.code);
+    }
     return { status: 'completed', value: result.value };
   }
 }

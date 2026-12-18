@@ -3,6 +3,7 @@ import {
   MAX_ACTIVITY_PAGE_ITEMS,
   MAX_TRACE_EVENTS,
   TraceEventSchema,
+  PageFaultSchema,
   TraceListSchema,
 } from './activity.js';
 import {
@@ -384,7 +385,10 @@ export const NativeDiscoverySchema = v.variant('ok', [
 ]);
 export const NativeCallSchema = v.variant('ok', [
   v.strictObject({ ok: v.literal(true), value: JsonValueSchema }),
-  NativeFailureSchema,
+  v.strictObject({
+    ...NativeFailureSchema.entries,
+    fault: v.exactOptional(PageFaultSchema),
+  }),
 ]);
 
 export const PanelSectionSchema = v.picklist(['live', 'adapters', 'activity']);

@@ -2,6 +2,7 @@ import { countLabel, language, t } from '../../ui/i18n.js';
 import { useMemo, useState } from 'preact/hooks';
 import { MAX_TRACE_EVENTS, protocolError } from '@agent-tabset/protocol';
 import type {
+  CallFailure,
   PanelSnapshot,
   TaskDto,
   TraceEvent,
@@ -74,6 +75,40 @@ function taskEventLabel(node: DebugTaskEventNode): string {
   }
 }
 
+const stages: Record<CallFailure['stage'], Parameters<typeof t>[0]> = {
+  activation: 'Selecting tab',
+  provider_check: 'Provider checks',
+  script: 'Script injection or execution',
+  adapter_init: 'Adapter initialization',
+  native_lookup: 'Native tool lookup',
+  callback: 'Tool callback',
+  decode: 'Result decoding',
+  output: 'Output validation',
+  recheck: 'Post-call checks',
+};
+
+export function FailureDetails({ failure }: { failure: CallFailure }) {
+  return (
+    <dl class="call-failure">
+      <dt>{t('Failure stage')}</dt>
+      <dd>{t(stages[failure.stage])}</dd>
+      <dt>{t('Original error')}</dt>
+      <dd>
+        <code>{failure.reason}</code>
+        {failure.exception && ` · ${failure.exception}`}
+      </dd>
+      <dt>{t('Tab at call time')}</dt>
+      <dd>
+        {failure.tabActive === undefined
+          ? t('Unknown')
+          : failure.tabActive
+            ? t('Active tab')
+            : t('Background tab')}
+      </dd>
+    </dl>
+  );
+}
+
 function CallTreeLeaf({ node }: { node: ToolCallNode }) {
   const statusText =
     node.status === 'running'
@@ -115,6 +150,9 @@ function CallTreeLeaf({ node }: { node: ToolCallNode }) {
             </li>
           ))}
         </ul>
+      )}
+      {node.status === 'failed' && node.failure && (
+        <FailureDetails failure={node.failure} />
       )}
       {node.errorCode && (
         <p class="tree-error">

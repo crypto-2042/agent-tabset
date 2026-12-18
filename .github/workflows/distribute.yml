@@ -37,7 +37,7 @@ jobs:
           test "$(jq -r .version plugins/agent-tabset/package.json)" = "$version"
           (cd "$chrome" && zip -qr "$RUNNER_TEMP/agent-tabset-chrome-$GITHUB_REF_NAME.zip" .)
           plugin="$RUNNER_TEMP/agent-tabset-plugin-$GITHUB_REF_NAME.zip"
-          git archive --format=zip -o "$plugin" HEAD .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset README.md README.zh-CN.md
+          git archive --format=zip -o "$plugin" HEAD .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset README.md README.zh-CN.md apps/extension/public/logo.svg
           unzip -q "$plugin" -d "$RUNNER_TEMP/offline"
           node scripts/verify-plugin.ts "$RUNNER_TEMP/offline"
       - name: Attach both packages to the published release

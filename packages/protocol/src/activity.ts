@@ -83,6 +83,41 @@ export function summarizeTraceArguments(
   return entries;
 }
 
+// Page exceptions can contain credentials and page data. Keep only closed categories.
+const ExceptionSchema = v.picklist([
+  'Error',
+  'TypeError',
+  'ReferenceError',
+  'SyntaxError',
+  'RangeError',
+  'AbortError',
+  'TimeoutError',
+  'SecurityError',
+  'NotAllowedError',
+  'Unknown',
+]);
+export const PageFaultSchema = v.strictObject({
+  stage: v.picklist(['adapter_init', 'native_lookup', 'callback']),
+  exception: v.fallback(ExceptionSchema, 'Unknown'),
+});
+const CallFailureSchema = v.strictObject({
+  stage: v.union([
+    PageFaultSchema.entries.stage,
+    v.picklist([
+      'activation',
+      'provider_check',
+      'script',
+      'decode',
+      'output',
+      'recheck',
+    ]),
+  ]),
+  reason: v.union([ErrorCodeSchema, v.literal('OUTPUT_SCHEMA_MISMATCH')]),
+  exception: v.exactOptional(ExceptionSchema),
+  tabActive: v.exactOptional(v.boolean()),
+});
+export type CallFailure = v.InferOutput<typeof CallFailureSchema>;
+
 export const TraceEventSchema = v.strictObject({
   id: TraceIdSchema,
   timestamp: TimestampSchema,
@@ -124,6 +159,7 @@ export const TraceEventSchema = v.strictObject({
     v.pipe(v.array(TraceArgEntrySchema), v.maxLength(MAX_TRACE_ARG_ENTRIES)),
   ),
   code: v.exactOptional(ErrorCodeSchema),
+  failure: v.exactOptional(CallFailureSchema),
   discoveryReason: v.exactOptional(DiscoveryReasonSchema),
   navigationPending: v.exactOptional(v.literal(true)),
   actor: v.exactOptional(v.picklist(['agent', 'user', 'runtime'])),

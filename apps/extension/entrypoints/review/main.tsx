@@ -16,13 +16,24 @@ import { Adapters } from '../sidepanel/adapters.js';
 import { offerPermissionPattern } from '../../platform/offer-config.js';
 import '../../ui/style.css';
 
+let host: MessagePort | undefined;
+function exitReview() {
+  if (host) host.postMessage('close');
+  else window.close();
+}
+
 function Review() {
   const [data, setData] = useState<ReviewData>();
   const [error, setError] = useState('');
   const [done, setDone] = useState<'success' | 'warning'>();
   useEffect(() => {
+    if (done === 'warning') host?.postMessage('warning');
     if (done !== 'success') return;
-    const timer = window.setTimeout(() => window.close(), 1500);
+    if (host) {
+      host.postMessage('success');
+      return;
+    }
+    const timer = window.setTimeout(exitReview, 1800);
     return () => window.clearTimeout(timer);
   }, [done]);
   const [busy, setBusy] = useState(false);
@@ -57,7 +68,7 @@ function Review() {
         if (request.method === 'adapter.offer_commit') await refresh();
         return false;
       }
-      if (request.method === 'adapter.offer_dismiss') window.close();
+      if (request.method === 'adapter.offer_dismiss') exitReview();
       if (request.method === 'adapter.offer_review') await refresh();
       return true;
     } catch (cause) {
@@ -96,29 +107,43 @@ function Review() {
       }))
     )
       return;
-    window.close();
+    exitReview();
   }
+  useEffect(() => {
+    const onCancel = () => void close();
+    if (host) host.onmessage = onCancel;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  });
+  const result = (
+    <div role="status" class="review-result">
+      <strong>
+        {data?.adapterOfferReview?.before
+          ? t('Adapter updated')
+          : t('Adapter installed')}
+      </strong>
+      <span>
+        {hasOffer?.manifest.name} · {hasOffer?.manifest.version}
+      </span>
+    </div>
+  );
+  if (done === 'success') return result;
   return (
     <main class="review-window">
       <header class="global-nav">
         <div class="global-nav-row">
-          <span class="global-nav-brand">AgentTabset</span>
+          <span class="global-nav-brand">
+            <img src="/logo.svg" width="24" height="24" alt="" />
+            AgentTabset
+          </span>
           <button onClick={() => void close()}>{t('Close')}</button>
         </div>
       </header>
       <section class="review-sheet">
-        {done && (
-          <div role="status" class="review-result">
-            <h1>
-              {data?.adapterOfferReview?.before
-                ? t('Adapter updated')
-                : t('Adapter installed')}
-            </h1>
-            <p>
-              {hasOffer?.manifest.name} · {hasOffer?.manifest.version}
-            </p>
-          </div>
-        )}
+        {done && result}
         {!hasOffer && (
           <h1>
             {marketplace && !marketplace.downloadEnabled
@@ -133,7 +158,9 @@ function Review() {
             embedded
             reviewOnly
             onInstalled={(verified) =>
-              setDone(verified ? 'success' : 'warning')
+              setDone(
+                verified && data.userScriptsAvailable ? 'success' : 'warning',
+              )
             }
             adapters={data.adapters}
             userScriptsAvailable={data.userScriptsAvailable}
@@ -183,6 +210,29 @@ function Review() {
 const root = document.getElementById('app');
 if (root) {
   const show = () => render(<Review key={location.hash} />, root);
-  watchAppearance(show);
-  window.addEventListener('hashchange', show);
+  if (window === window.top && location.pathname === '/review.html') {
+    watchAppearance(show);
+    window.addEventListener('hashchange', show);
+  } else if (
+    window !== window.top &&
+    location.pathname === '/market-review.html'
+  ) {
+    window.addEventListener('message', (event: MessageEvent<unknown>) => {
+      const port = event.ports[0];
+      if (
+        event.source !== parent ||
+        !port ||
+        typeof event.data !== 'string' ||
+        !/^[0-9a-f-]{36}$/.test(event.data)
+      )
+        return;
+      const connection = chrome.runtime.connect({ name: event.data });
+      connection.onMessage.addListener((ready: unknown) => {
+        if (ready !== true) return;
+        host = port;
+        port.postMessage('ready');
+        watchAppearance(show);
+      });
+    });
+  }
 }

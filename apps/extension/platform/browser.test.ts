@@ -124,7 +124,7 @@ it('declines an extension page even when the browser reports an opener', async (
 });
 
 it('selects tabs according to policy and raises a window only on explicit focus', async () => {
-  const select = vi.fn();
+  const select = vi.fn().mockResolvedValue({ active: true });
   const raise = vi.fn();
   let mode = 'smart';
   vi.stubGlobal('chrome', {
@@ -139,9 +139,9 @@ it('selects tabs according to policy and raises a window only on explicit focus'
   });
   try {
     const browser = new ChromeWorkspace();
-    await browser.focus(1, 2, 'READ');
+    expect(await browser.focus(1, 2, 'READ')).toBe(false);
     expect(select).not.toHaveBeenCalled();
-    await browser.focus(1, 2, 'WRITE');
+    expect(await browser.focus(1, 2, 'WRITE')).toBe(true);
     await browser.focus(1, 2, 'CONSEQUENTIAL');
     expect(select).toHaveBeenCalledTimes(2);
     mode = 'always';

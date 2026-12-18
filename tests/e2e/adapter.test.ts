@@ -20,6 +20,7 @@ import { chromium, expect, test } from '@playwright/test';
 import {
   parse,
   JsonObjectSchema,
+  protocolError,
   TaskResultSchema,
   TabOpenResultSchema,
   ToolListResultSchema,
@@ -1036,6 +1037,7 @@ test('Adapter v2 review and document-pinned route checks', async () => {
         agentTabset.registerTool({
           name, description: name, risk: 'READ', inputSchema: { type: 'object' },
           execute: () => {
+            if (name === 'search_issues') throw new TypeError('private-fixture-error');
             if (name === 'get_current_issue') page.issueCalls = String(Number(page.issueCalls || 0) + 1);
             if (name === ${JSON.stringify(hashTool)}) {
               page.hashCalls = String(Number(page.hashCalls || 0) + 1);
@@ -1151,6 +1153,28 @@ test('Adapter v2 review and document-pinned route checks', async () => {
       if (!issue) throw new Error('Missing issue tool');
       return issue.id;
     };
+    const search = (await discover()).find(
+      (tool) => tool.name === 'search_issues',
+    );
+    if (!search) throw new Error('Missing failing fixture');
+    await panel.bringToFront();
+    expect(await call(search.id)).toEqual(protocolError('OUTCOME_UNKNOWN'));
+    const card = panel.locator(`#task-${task.id}`);
+    await showTaskDetails(card, 'Activity');
+    for (const label of ['Execution steps', 'Activity']) {
+      const details = card
+        .getByLabel(label, { exact: true })
+        .locator('.call-failure');
+      await expect(details).toContainText('Tool callback');
+      await expect(details).toContainText(
+        'WEBMCP_EXECUTION_FAILED · TypeError',
+      );
+      await expect(details).toContainText('Background tab');
+    }
+    await expect(card).not.toContainText('private-fixture-error');
+    await setDebugMode(panel, false);
+    await expect(card.locator('.call-failure')).toHaveCount(0);
+    await setDebugMode(panel);
     const issueId = await currentIssue();
     expect(await call(issueId)).toEqual({
       status: 'completed',

@@ -19,6 +19,7 @@ export class TaskActivity {
       | 'providerMs'
       | 'tabWaitMs'
       | 'code'
+      | 'failure'
       | 'callId'
       | 'toolName'
       | 'origin'

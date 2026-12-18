@@ -74,6 +74,19 @@ it('executes the discovered registration once and rejects replacement on toolcha
   expect(await call()).toMatchObject({ code: 'WEBMCP_TOOL_NOT_FOUND' });
   expect(context.executeTool).toHaveBeenCalledTimes(1);
 });
+it('reports a native callback exception without copying its message', async () => {
+  const { tool, context, call } = page();
+  context.getTools.mockResolvedValue([tool]);
+  await runNative({ kind: 'discover', generation: 'abc' });
+  context.executeTool.mockRejectedValue(new ReferenceError('private message'));
+  expect(await call()).toEqual({
+    ok: false,
+    code: 'WEBMCP_EXECUTION_FAILED',
+    fault: { stage: 'callback', exception: 'ReferenceError' },
+  });
+  expect(context.executeTool).toHaveBeenCalledTimes(1);
+});
+
 it('uses string arguments for pre-155 tools and rejects silent schema drift', async () => {
   const { tool, context, call, win } = page();
   const old = {

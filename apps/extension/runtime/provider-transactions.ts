@@ -17,6 +17,7 @@ import {
   MAX_LIST_ITEMS,
 } from '@agent-tabset/protocol';
 import type {
+  CallFailure,
   DiscoveryReason,
   ProviderIssue,
   ConnectionId,
@@ -283,26 +284,46 @@ export class ProviderTransactions {
       );
       const providerSignal = AbortSignal.any([signal, providerDeadline.signal]);
       let dispatched = false;
+      let stage: CallFailure['stage'] = 'activation';
+      let exception: CallFailure['exception'];
+      let tabActive: boolean | undefined;
+      let outputMismatch = false;
       let opened: ReturnType<BrowserWorkspace['watchOpenedTab']> | undefined;
       try {
         if (Date.now() >= deadlineAt - PROVIDER_COMMIT_MARGIN_MS)
           throw new RuntimeFailure('REQUEST_TIMEOUT');
         if (providerSignal.aborted) throw cancellationError(providerSignal);
-        await this.browser.focus(tab.tabId, tab.groupId, callDetails.risk);
+        tabActive = await this.browser.focus(
+          tab.tabId,
+          tab.groupId,
+          callDetails.risk,
+        );
         if (providerSignal.aborted) throw cancellationError(providerSignal);
         opened = this.browser.watchOpenedTab(tab);
         const providerStart = performance.now();
+        stage = 'provider_check';
         dispatched = true;
         const result = await this.webmcp.execute(
           tab,
           tool,
           request.params.arguments,
           providerSignal,
+          (current, kind) => {
+            stage = current;
+            exception = kind;
+          },
         );
         if (providerSignal.aborted) throw cancellationError(providerSignal);
         clearTimeout(timer);
-        if (result.status === 'completed' && !matchesOutput(tool, result.value))
+        stage = 'output';
+        if (
+          result.status === 'completed' &&
+          !matchesOutput(tool, result.value)
+        ) {
+          outputMismatch = true;
           throw new RuntimeFailure('OUTCOME_UNKNOWN');
+        }
+        stage = 'recheck';
         const waitStart = performance.now();
         const providerMs = Math.round(waitStart - providerStart);
         // A read hint changes only the grace period, never access checks.
@@ -375,6 +396,14 @@ export class ProviderTransactions {
               ...callDetails,
               durationMs: elapsed(),
               code: safeError(error).code,
+              failure: {
+                stage,
+                reason: outputMismatch
+                  ? 'OUTPUT_SCHEMA_MISMATCH'
+                  : safeError(failure).code,
+                ...(exception ? { exception } : {}),
+                ...(tabActive !== undefined ? { tabActive } : {}),
+              },
             },
           ),
         ).catch(() => {});

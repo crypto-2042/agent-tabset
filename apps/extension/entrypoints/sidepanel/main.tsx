@@ -440,6 +440,7 @@ function Panel() {
         aria-label={t('Tasks')}
       >
         <div class="panel-title-row">
+          <img src="/logo.svg" width="24" height="24" alt="" />
           <h2>{t('Tasks')}</h2>
           {snapshot?.debugMode && <span class="debug-badge">DEBUG</span>}
           <button

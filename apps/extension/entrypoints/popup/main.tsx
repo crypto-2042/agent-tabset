@@ -617,7 +617,10 @@ function Popup() {
   return (
     <main class="popup" aria-busy={refreshing ? 'true' : undefined}>
       <header class="popup-header">
-        <h1>AgentTabset</h1>
+        <h1 class="global-nav-brand">
+          <img src="/logo.svg" width="24" height="24" alt="" />
+          AgentTabset
+        </h1>
         <div class="popup-actions">
           <button
             class="popup-icon"

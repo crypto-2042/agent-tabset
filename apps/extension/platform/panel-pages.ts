@@ -18,7 +18,7 @@ export type PanelPage = (typeof PANEL_PAGES)[number];
 
 function matchesPanelPage(
   url: string | undefined,
-  page: PanelPage | '/review.html',
+  page: PanelPage | '/review.html' | '/market-review.html',
 ): boolean {
   if (url === undefined) return false;
   try {
@@ -41,7 +41,7 @@ export function isPanelPageUrl(url: string | undefined): boolean {
 
 export function isExactPanelSender(
   sender: { id?: string; url?: string } | undefined,
-  page: PanelPage | '/review.html',
+  page: PanelPage | '/review.html' | '/market-review.html',
 ): boolean {
   if (!sender) return false;
   return sender.id === chrome.runtime.id && matchesPanelPage(sender.url, page);

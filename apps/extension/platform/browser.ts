@@ -205,16 +205,19 @@ export class ChromeWorkspace implements BrowserWorkspace {
     tabId: number,
     expectedGroupId: number,
     reason: 'explicit' | AdapterRisk,
-  ): Promise<void> {
+  ): Promise<boolean | undefined> {
     const mode = reason === 'explicit' ? 'always' : await readTabActivation();
     const tab = await chrome.tabs.get(tabId);
     if (tab.groupId !== expectedGroupId)
       throw new RuntimeFailure('TAB_NOT_OWNED');
     if (mode === 'background' || (mode === 'smart' && reason === 'READ'))
-      return;
-    if (!tab.active) await chrome.tabs.update(tabId, { active: true });
+      return tab.active;
+    const selected = tab.active
+      ? tab
+      : await chrome.tabs.update(tabId, { active: true });
     if (reason === 'explicit')
       await chrome.windows.update(tab.windowId, { focused: true });
+    return selected?.active;
   }
   watchOpenedTab(source: RuntimeTab) {
     const candidates = new Set<number>();

@@ -19,42 +19,36 @@ export function reviewBounds(parent: {
 }
 
 // The fragment only prompts an existing document to refresh. It grants no authority.
-export async function openAdapterReview(
-  parentId?: number,
-): Promise<number | undefined> {
-  const explicit = parentId === undefined;
+export async function openAdapterReview(): Promise<number | undefined> {
   const base = chrome.runtime.getURL('/review.html');
   const url = base + '#' + crypto.randomUUID();
   try {
-    const parent = await (
-      parentId === undefined
-        ? chrome.windows.getLastFocused({ windowTypes: ['normal'] })
-        : chrome.windows.get(parentId)
-    ).catch(() => undefined);
+    const parent = await chrome.windows
+      .getLastFocused({ windowTypes: ['normal'] })
+      .catch(() => undefined);
     const bounds = reviewBounds(parent ?? {});
     const tab = (await chrome.tabs.query({})).find(
       (item) => item.url === base || item.url?.startsWith(base + '#'),
     );
     if (tab?.id !== undefined) {
-      await chrome.tabs.update(tab.id, { url, active: explicit });
+      await chrome.tabs.update(tab.id, { url, active: true });
       const existing = await chrome.windows.get(tab.windowId);
-      if (explicit)
-        await chrome.windows.update(tab.windowId, {
-          focused: true,
-          ...(existing.type === 'popup' ? bounds : {}),
-        });
+      await chrome.windows.update(tab.windowId, {
+        focused: true,
+        ...(existing.type === 'popup' ? bounds : {}),
+      });
       return tab.id;
     }
     const created = await chrome.windows.create({
       type: 'popup',
       url,
       ...bounds,
-      focused: explicit,
+      focused: true,
     });
     return created?.tabs?.[0]?.id;
   } catch {
     return (
-      await chrome.tabs.create({ url, active: explicit }).catch(() => undefined)
+      await chrome.tabs.create({ url, active: true }).catch(() => undefined)
     )?.id;
   }
 }

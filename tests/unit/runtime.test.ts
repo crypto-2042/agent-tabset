@@ -88,7 +88,7 @@ class Browser implements BrowserWorkspace {
     )
       return Promise.reject(new Error('Foreign group'));
     if (reason !== 'READ') this.focused = tabId;
-    return Promise.resolve();
+    return Promise.resolve(this.focused === tabId);
   }
   hasPermission() {
     return Promise.resolve(this.granted);
@@ -1015,6 +1015,50 @@ describe('concurrent provider transactions', () => {
       error: { code: 'OUTCOME_UNKNOWN', nextAction: 'DO_NOT_RETRY' },
     });
   });
+  it('keeps output mismatch and provider exceptions local to the failed call', async () => {
+    const env = await pair();
+    const tool = env.tool(env.a, 1)[0];
+    if (!tool) throw new Error('Missing tool');
+    env.store.session.tools = [{ ...tool, outputSchema: { type: 'string' } }];
+    const invoke = () =>
+      env.call('browser_webmcp_call', {
+        taskId: env.a.id,
+        tabId: 1,
+        toolId: tool.id,
+        arguments: {},
+      });
+    const mismatch = await invoke();
+    expect(mismatch).toMatchObject({
+      status: 'error',
+      error: { code: 'OUTCOME_UNKNOWN', nextAction: 'DO_NOT_RETRY' },
+    });
+    expect(env.events.at(-1)).toMatchObject({
+      type: 'TOOL_CALL_FAILED',
+      code: 'OUTCOME_UNKNOWN',
+      failure: {
+        stage: 'output',
+        reason: 'OUTPUT_SCHEMA_MISMATCH',
+        tabActive: false,
+      },
+    });
+    env.browser.focused = 1;
+    env.webmcp.execute = (_tab, _tool, _args, _signal, report) => {
+      report?.('script');
+      return Promise.reject(new Error('private failure details'));
+    };
+    const failed = await invoke();
+    expect(failed.status === 'error' && failed.error).toEqual(
+      mismatch.status === 'error' && mismatch.error,
+    );
+    expect(env.events.at(-1)?.failure).toEqual({
+      stage: 'script',
+      reason: 'INTERNAL_ERROR',
+      tabActive: true,
+    });
+    expect(JSON.stringify(env.events)).not.toContain('private failure details');
+    expect(env.getCalls()).toBe(1);
+  });
+
   it('records provider time without scheduling a grace period for reads', async () => {
     const env = await pair();
     const tool = env.tool(env.a, 1)[0];

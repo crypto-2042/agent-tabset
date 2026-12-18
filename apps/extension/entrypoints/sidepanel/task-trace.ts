@@ -46,6 +46,7 @@ export interface ToolCallNode {
   tabWaitMs?: number;
   status: 'running' | 'completed' | 'failed';
   errorCode?: ErrorCode;
+  failure?: TraceEvent['failure'];
 }
 
 export interface PageChildDiscoveryNode {
@@ -121,6 +122,7 @@ export type BasicStep =
       status: 'running' | 'completed' | 'failed';
       durationMs?: number;
       errorCode?: ErrorCode;
+      failure?: TraceEvent['failure'];
     }
   | {
       kind: 'discovery';
@@ -456,6 +458,7 @@ export function buildTaskTrace(input: {
           target.providerMs = event.providerMs;
         if (event.tabWaitMs !== undefined) target.tabWaitMs = event.tabWaitMs;
         if (event.code) target.errorCode = event.code;
+        if (event.failure) target.failure = event.failure;
         if (!target.site && site) target.site = site;
         const resolvedOrigin = event.origin ?? descriptor?.origin;
         if (!target.origin && resolvedOrigin) target.origin = resolvedOrigin;
@@ -499,6 +502,7 @@ export function buildTaskTrace(input: {
             : {}),
           status: terminalStatus,
           ...(event.code ? { errorCode: event.code } : {}),
+          ...(event.failure ? { failure: event.failure } : {}),
         };
         allCalls.push(node);
         timeline.push({ kind: 'call', call: node });
@@ -579,6 +583,7 @@ export function buildTaskTrace(input: {
           ? { durationMs: call.durationMs }
           : {}),
         ...(call.errorCode ? { errorCode: call.errorCode } : {}),
+        ...(call.failure ? { failure: call.failure } : {}),
       });
       continue;
     }

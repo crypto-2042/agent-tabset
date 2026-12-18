@@ -15,7 +15,7 @@ import type {
   TaskId,
   ToolDescriptor,
 } from '@agent-tabset/protocol';
-import type { WebMcpProvider } from '../runtime/webmcp.js';
+import type { ReportStage, WebMcpProvider } from '../runtime/webmcp.js';
 
 type NativeAction =
   | { kind: 'preview' }
@@ -59,6 +59,7 @@ export async function runNative(action: NativeAction): Promise<unknown> {
       return { ok: false, code: 'REQUEST_CANCELLED' };
     Reflect.set(globalThis, action.invocation, controller);
   }
+  let stage = 'native_lookup';
   try {
     const context: unknown = Reflect.get(document, 'modelContext');
     if (!model(context) || window !== window.top)
@@ -201,6 +202,7 @@ export async function runNative(action: NativeAction): Promise<unknown> {
         : action.arguments;
     if (controller.signal.aborted || Date.now() >= action.deadline)
       return { ok: false, code: 'REQUEST_CANCELLED' };
+    stage = 'callback';
     const value: unknown = await context.executeTool(tool, input, {
       signal: AbortSignal.any([
         controller.signal,
@@ -208,8 +210,21 @@ export async function runNative(action: NativeAction): Promise<unknown> {
       ]),
     });
     return { ok: true, value };
-  } catch {
-    return { ok: false, code: 'WEBMCP_EXECUTION_FAILED' };
+  } catch (error) {
+    if (action.kind !== 'call')
+      return { ok: false, code: 'WEBMCP_EXECUTION_FAILED' };
+    let exception = 'Unknown';
+    try {
+      if (error instanceof Error) {
+        const name = error.name;
+        if (typeof name === 'string' && name.length <= 20) exception = name;
+      }
+    } catch {}
+    return {
+      ok: false,
+      code: 'WEBMCP_EXECUTION_FAILED',
+      fault: { stage, exception },
+    };
   } finally {
     if (action.kind === 'call')
       Reflect.deleteProperty(globalThis, action.invocation);
@@ -375,6 +390,7 @@ export class NativeWebMcpProvider implements WebMcpProvider {
     tool: ToolDescriptor,
     args: { [key: string]: JsonValue },
     signal: AbortSignal,
+    report?: ReportStage,
   ): Promise<ProviderCallResult> {
     if (signal.aborted) throw new RuntimeFailure('REQUEST_CANCELLED');
     if (!tool.documentId) throw new RuntimeFailure('WEBMCP_TOOL_NOT_FOUND');
@@ -393,6 +409,7 @@ export class NativeWebMcpProvider implements WebMcpProvider {
     signal.addEventListener('abort', cancel, { once: true });
     let settled = false;
     try {
+      report?.('script');
       const results = await bounded(
         chrome.scripting.executeScript({
           target: { tabId: tab.tabId, documentIds: [tool.documentId] },
@@ -416,8 +433,15 @@ export class NativeWebMcpProvider implements WebMcpProvider {
       const result = results[0];
       if (result?.documentId !== tool.documentId)
         throw new RuntimeFailure('WEBMCP_TOOL_NOT_FOUND');
+      report?.('decode');
       const native = parse(NativeCallSchema, result.result);
-      if (!native.ok) throw new RuntimeFailure(native.code);
+      if (!native.ok) {
+        report?.(
+          native.fault?.stage ?? 'native_lookup',
+          native.fault?.exception,
+        );
+        throw new RuntimeFailure(native.code);
+      }
       return native.value === null
         ? { status: 'navigation_triggered' }
         : { status: 'completed', value: native.value };

@@ -24,7 +24,7 @@ import { mkdtemp, rm, writeFile, cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   ADAPTER_OFFER_PAGE_TIMEOUT_MS,
   AdapterOfferFailureCodeSchema,
@@ -40,19 +40,20 @@ import {
 } from '../../packages/protocol/src/index.js';
 import { TestMcpClient } from './mcp-client.js';
 
-async function reviewWindow(context: BrowserContext) {
+async function reviewFrame(market: Page) {
   const find = () =>
-    context
-      .pages()
-      .find((page) => new URL(page.url()).pathname === '/review.html');
+    market
+      .frames()
+      .find(
+        (frame) =>
+          frame.url().startsWith('chrome-extension://') &&
+          new URL(frame.url()).pathname === '/market-review.html',
+      );
   await expect.poll(() => Boolean(find())).toBe(true);
-  const page = find();
-  if (!page) throw new Error('Missing review window');
-  expect(context.pages().some((p) => p.url().includes('/options.html'))).toBe(
-    false,
-  );
-  await page.bringToFront();
-  return page;
+  const frame = find();
+  if (!frame) throw new Error('Missing review frame');
+  await market.bringToFront();
+  return frame;
 }
 
 // Drives the open, extensionId-free `window.postMessage` bridge directly from the
@@ -326,7 +327,7 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
     });
 
     await closeSettings(panel);
-    const reviewSettings = await reviewWindow(context);
+    const reviewSettings = await reviewFrame(market);
     const review = reviewSettings.getByLabel('Marketplace adapter review', {
       exact: true,
     });
@@ -372,9 +373,9 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
     await review
       .getByRole('button', { name: 'Install reviewed adapter', exact: true })
       .click();
-    await expect(
-      reviewSettings.getByRole('heading', { name: 'Adapter installed' }),
-    ).toBeVisible();
+    await expect(reviewSettings.getByRole('status')).toContainText(
+      'Adapter installed',
+    );
     await expect(reviewSettings.getByRole('status')).toContainText(
       'Fixture Adapter',
     );
@@ -383,7 +384,7 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
     ).toHaveCount(0);
     await expect(review).toHaveCount(0);
     await expect
-      .poll(() => reviewSettings.isClosed(), { timeout: 5000 })
+      .poll(() => reviewSettings.isDetached(), { timeout: 5000 })
       .toBe(true);
     const management = await openSettings(panel);
     await management
@@ -720,8 +721,8 @@ test('marketplace build wires the designated origin into the worker', async () =
 
 // Real browser end-to-end verification using an explicit loopback development build
 // configured for the test server. Proves external messaging, detail-page status
-// probe (H13/H14), review window on missing download permission (H03), real HTTP
-// package fetch + SHA-256 verification + auto-expanded review in a separate window, commit with v2
+// probe (H13/H14), review dialog on missing download permission (H03), real HTTP
+// package fetch + SHA-256 verification + auto-expanded review in the market tab, commit with v2
 // provenance, disable/enable sync and download grant revocation (H12) in real Chrome.
 // Does NOT substitute for port-443 production TLS verification above.
 function signedRelease() {
@@ -914,7 +915,7 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       payload: { ok: false, code: 'HOST_PERMISSION_REQUIRED' },
     });
     expect(marketplace.requests).toHaveLength(0);
-    const consent = await reviewWindow(context);
+    const consent = await reviewFrame(market);
     await expect(
       consent.getByRole('heading', { name: 'Marketplace access' }),
     ).toBeVisible();
@@ -935,13 +936,17 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
     await manager.evaluate(
       `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'http://127.0.0.1/*')`,
     );
+    await manager.evaluate(
+      `chrome.developerPrivate.updateExtensionConfiguration({ extensionId: ${JSON.stringify(extensionId)}, userScriptsAccess: ${schemaVersion !== 1} })`,
+    );
     await manager.close();
-    await consent.bringToFront();
-    await consent
-      .getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
-      })
-      .click();
+    await market.bringToFront();
+    const allowDownload = consent.getByRole('button', {
+      name: 'Allow downloading packages from this marketplace',
+    });
+    await allowDownload.focus();
+    await expect(allowDownload).toBeFocused();
+    await allowDownload.click();
     await expect(consent.getByText(/Return to the marketplace/)).toBeVisible();
     // Status probe immediately observes downloadPermission: true.
     expect(
@@ -969,12 +974,17 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
           { providerId },
         ),
       ).toMatchObject({ payload: { ok: true, name: 'Other Adapter' } });
+      await expect.poll(() => consent.isDetached()).toBe(true);
+      const otherReview = await reviewFrame(market);
       await expect(
-        consent.getByLabel('Marketplace adapter review'),
+        otherReview.getByLabel('Marketplace adapter review'),
       ).toContainText('Other Adapter');
-      await consent.close();
+      await otherReview
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+      await expect.poll(() => otherReview.isDetached()).toBe(true);
     }
-    // Offer downloads, verifies SHA-256, refocuses the standalone extension window and
+    // Offer downloads, verifies SHA-256, opens the in-page dialog and
     // auto-expands the review card without installing anything yet.
     expect(
       await sendMarketplaceBridge(
@@ -1015,19 +1025,45 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       payload: { ok: false, code: 'ADAPTER_OFFER_BUSY' },
     });
 
-    let reviewPage = await reviewWindow(context);
-    if (schemaVersion === 1) expect(reviewPage).toBe(consent);
+    await expect.poll(() => consent.isDetached()).toBe(true);
+    let reviewPage = await reviewFrame(market);
+
     await expect(
       reviewPage.getByLabel('Marketplace adapter review'),
     ).toBeVisible();
     const beforeClose = await reviewPage.evaluate<string>(
       "chrome.runtime.sendMessage({method:'review.read'}).then(r=>r.data.adapterOfferReview.reviewId)",
     );
-    const closed = reviewPage.waitForEvent('close');
-    await reviewPage
-      .getByRole('button', { name: 'Close', exact: true })
-      .click();
-    await closed;
+
+    if (schemaVersion === 3) {
+      // A page-created copy of the same extension URL has no review session.
+      await market.evaluate((url) => {
+        const frame = document.createElement('iframe');
+        frame.src = url;
+        frame.id = 'untrusted';
+        document.body.append(frame);
+      }, reviewPage.url());
+      const copy = await market.locator('#untrusted').elementHandle();
+      const untrusted = await copy?.contentFrame();
+      if (!untrusted) throw new Error('Missing duplicate frame');
+      await untrusted.waitForURL(reviewPage.url());
+      expect(
+        await untrusted.evaluate(
+          "chrome.runtime.sendMessage({method:'review.read'}).catch(()=>null)",
+        ),
+      ).toBeFalsy();
+      await market.evaluate(() =>
+        document.getElementById('untrusted')?.remove(),
+      );
+      await reviewPage
+        .getByRole('button', { name: 'Close', exact: true })
+        .press('Escape');
+    } else {
+      await reviewPage
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+    }
+    await expect.poll(() => reviewPage.isDetached()).toBe(true);
     expect(
       await sendMarketplaceBridge(
         market,
@@ -1039,7 +1075,7 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
         { providerId },
       ),
     ).toMatchObject({ payload: { ok: true, name: 'Fixture Adapter' } });
-    reviewPage = await reviewWindow(context);
+    reviewPage = await reviewFrame(market);
     await expect(
       reviewPage.getByLabel('Marketplace adapter review'),
     ).toBeVisible();
@@ -1053,18 +1089,11 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
     });
     await expect(review).toBeVisible({ timeout: 10000 });
     await expect(reviewPage.getByText('Review offer: Done.')).toHaveCount(0);
-    // Do not emulate a viewport here. Check the geometry Chrome actually applied.
-    await expect
-      .poll(() =>
-        reviewPage.evaluate(`chrome.windows.getAll().then(windows=>{
-      const parent=windows.find(w=>w.type==='normal');
-      const child=windows.find(w=>w.type==='popup');
-      if(!parent||!child)return false;
-      return Math.abs(child.left+child.width/2-parent.left-parent.width/2)<=1 &&
-        Math.abs(child.top+child.height/2-parent.top-parent.height/2)<=1;
-    })`),
-      )
-      .toBe(true);
+    expect(
+      await worker.evaluate(
+        "chrome.windows.getAll().then(ws=>ws.some(w=>w.type==='popup'))",
+      ),
+    ).toBe(false);
     await expect(
       review.getByRole('button', { name: 'Install reviewed adapter' }),
     ).toBeInViewport();
@@ -1077,7 +1106,7 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       await expect(review).toContainText('Site grants');
     }
     await expect(review.locator('pre:visible')).toHaveCount(0);
-    await reviewPage.screenshot({
+    await market.screenshot({
       path: test.info().outputPath('review.png'),
       fullPage: true,
     });
@@ -1112,16 +1141,16 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       await popups.check();
       expect(await popupSetting()).toMatchObject({ setting: 'block' });
     }
-    // Confirm directly in the review window before opening any settings UI.
+    // Confirm directly in the review dialog before opening any settings UI.
     expect(context.pages().some((p) => p.url().includes('/options.html'))).toBe(
       false,
     );
     await review
       .getByRole('button', { name: 'Install reviewed adapter', exact: true })
       .click();
-    await expect(
-      reviewPage.getByRole('heading', { name: 'Adapter installed' }),
-    ).toBeVisible();
+    await expect(reviewPage.getByRole('status')).toContainText(
+      'Adapter installed',
+    );
     await expect(reviewPage.getByRole('status')).toContainText(
       'Fixture Adapter',
     );
@@ -1129,8 +1158,18 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
       0,
     );
     await expect(review).toHaveCount(0);
+    if (schemaVersion === 1) {
+      await expect(
+        reviewPage.getByText(/enable Allow User Scripts/),
+      ).toBeVisible();
+      await reviewPage
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+    } else {
+      await expect.poll(() => reviewPage.evaluate(() => innerHeight)).toBe(48);
+    }
     await expect
-      .poll(() => reviewPage.isClosed(), { timeout: 5000 })
+      .poll(() => reviewPage.isDetached(), { timeout: 5000 })
       .toBe(true);
     expect(context.pages().some((p) => p.url().includes('/options.html'))).toBe(
       false,

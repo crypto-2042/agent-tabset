@@ -1,5 +1,4 @@
 import type { Browser } from 'wxt/browser';
-import { openAdapterReview } from '../platform/review-window.js';
 import { PanelNotifications } from '../platform/panel-notifications.js';
 import { isExactPanelSender, isPanelSender } from '../platform/panel-pages.js';
 import { VersionedRead } from '../runtime/panel-reads.js';
@@ -82,6 +81,25 @@ export default defineBackground(() => {
   const notifications = new PanelNotifications();
   const activityPages = new ReadPages();
   chrome.runtime.onConnect.addListener((port) => {
+    const session = embeddedReview;
+    const sender = port.sender;
+    if (
+      port.name === session?.token &&
+      !session.documentId &&
+      sender?.documentId &&
+      sender.frameId !== 0 &&
+      sender.tab?.id === session.tabId &&
+      isExactPanelSender(sender, '/market-review.html')
+    ) {
+      session.documentId = sender.documentId;
+      port.onDisconnect.addListener(() => {
+        if (embeddedReview !== session) return;
+        embeddedReview = undefined;
+        if (reviewTab?.tabId === session.tabId) closeReview(reviewTab.offerId);
+      });
+      port.postMessage(true);
+      return;
+    }
     notifications.connect(port);
     // Opening the panel or settings is the natural retry point. Triggering it on
     // port connect (never on panel.read) avoids reconnect storms while offline.
@@ -695,6 +713,7 @@ export default defineBackground(() => {
     notifications.dirty('live', 'adapters');
   }
   chrome.tabs.onRemoved.addListener((tabId) => {
+    if (embeddedReview?.tabId === tabId) embeddedReview = undefined;
     if (reviewTab?.tabId === tabId) closeReview(reviewTab.offerId);
     if (committedPopupSites?.tabId === tabId) committedPopupSites = undefined;
     workspaceChanged();
@@ -780,6 +799,13 @@ export default defineBackground(() => {
     void ready.then(bootstrapMarketplaceBridgeTabs).catch(() => {});
   });
   let nextPermissionTabAt = 0;
+  let embeddedReview:
+    | {
+        tabId: number;
+        token: string;
+        documentId?: string;
+      }
+    | undefined;
   let committedPopupSites: { tabId: number; patterns: Set<string> } | undefined;
   // Messages from our own isolated-world marketplace content script (`<origin>/adapters/*`)
   // and from trusted extension panel pages (`/sidepanel.html`, `/options.html`, `/popup.html`).
@@ -837,7 +863,13 @@ export default defineBackground(() => {
             // The page navigated away; there is nothing to report and nothing to retry.
           }
         };
-        const parentWindowId = sender.tab.windowId;
+        const tabId = sender.tab.id;
+        if (tabId === undefined) return false;
+        const showReview = (payload: unknown) => {
+          const token = crypto.randomUUID();
+          embeddedReview = { tabId, token };
+          respond({ token, payload });
+        };
         const rawSenderUrl = sender.url;
         const payload = bridgeMessage.output.payload;
         if (payload.type === 'adapter.status') {
@@ -882,22 +914,16 @@ export default defineBackground(() => {
             });
             liveReader.invalidate();
             notifications.dirty('live', 'adapters');
-            void openAdapterReview(parentWindowId).then((tabId) => {
-              if (
-                tabId !== undefined &&
-                offers.current()?.offerId === pending.offerId
-              )
-                reviewTab = { tabId, offerId: pending.offerId };
-            });
-            respond({ ok: true, name: pending.name });
+            reviewTab = { tabId, offerId: pending.offerId };
+            showReview({ ok: true, name: pending.name });
           } catch (error) {
             const code = offerFailureCode(error);
             if (code === 'HOST_PERMISSION_REQUIRED') {
               const now = performance.now();
               if (now >= nextPermissionTabAt) {
                 nextPermissionTabAt = now + OFFER_MIN_INTERVAL_MS;
-                if (await marketplaceDownload.get())
-                  void openAdapterReview(parentWindowId);
+                if ((await marketplaceDownload.get()) && !offers.current())
+                  return showReview({ ok: false, code });
               }
             }
             respond({ ok: false, code });
@@ -905,8 +931,14 @@ export default defineBackground(() => {
         })();
         return true;
       }
+      const session = embeddedReview;
       const fromReview =
-        isExactPanelSender(sender, '/review.html') && sender.frameId === 0;
+        sender.frameId === 0
+          ? isExactPanelSender(sender, '/review.html')
+          : session?.documentId !== undefined &&
+            sender.documentId === session.documentId &&
+            sender.tab?.id === session.tabId &&
+            isExactPanelSender(sender, '/market-review.html');
       if (!fromReview && !isPanelSender(sender)) return false;
       const handle = async () => {
         await ready;

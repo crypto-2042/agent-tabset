@@ -1689,6 +1689,25 @@ main > .runtime-issues {
   margin: 0;
 }
 
+.about-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0;
+}
+
+.about-brand strong {
+  font-size: 20px;
+}
+
+#section-about a {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-hairline);
+  color: var(--accent-text);
+}
+
 #section-tab-activation label,
 #section-appearance label,
 #section-debug-mode .checkbox-row {
@@ -1898,18 +1917,24 @@ main > .runtime-issues {
   font-size: 24px;
 }
 
-.review-sheet .review-result {
-  margin-top: var(--space-xl);
-  padding: var(--space-lg);
-  text-align: center;
-  background: var(--surface-card);
-  border-radius: var(--radius-lg);
+.review-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-md);
+  height: 48px;
+  font-size: var(--type-caption);
+  white-space: nowrap;
 }
-.review-sheet .review-result h1::before {
+
+.review-result::before {
   content: '✓';
-  display: block;
   color: var(--accent-text);
-  margin-bottom: var(--space-xs);
+}
+
+.review-result span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .review-sheet .adapter-review {
@@ -1938,7 +1963,7 @@ main > .runtime-issues {
   z-index: 1;
   background: var(--surface-card);
   border-top: 1px solid var(--line-hairline);
-  padding: var(--space-xs) 0 0;
+  padding: var(--space-xs) 0;
   margin: var(--space-xs) 0 0;
 }
 
@@ -2438,6 +2463,21 @@ section[aria-label^='Site access'] {
 
 .tree-arg-value {
   color: var(--text-primary);
+}
+
+.call-failure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xxs) var(--space-xs);
+  margin: var(--space-xs) 0;
+  font-size: var(--type-fine-print);
+  color: var(--text-secondary);
+}
+
+.call-failure dd {
+  margin: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .tree-error {

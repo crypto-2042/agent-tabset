@@ -48,6 +48,31 @@ function makeEvent(fields: Record<string, unknown>): TraceEvent {
 }
 
 describe('buildTaskTrace', () => {
+  it('shows a failed call even when the start event is on an older page', () => {
+    const failure = {
+      stage: 'output',
+      reason: 'OUTPUT_SCHEMA_MISMATCH',
+      tabActive: false,
+    };
+    const trace = buildTaskTrace({
+      task: makeTask(),
+      events: [
+        makeEvent({
+          type: 'TOOL_CALL_FAILED',
+          toolName: 'read',
+          code: 'OUTCOME_UNKNOWN',
+          failure,
+        }),
+      ],
+    });
+    expect(trace.steps).toMatchObject([
+      { kind: 'tool_call', status: 'failed', failure },
+    ]);
+    expect(trace.tree).toMatchObject([
+      { kind: 'tool_call', status: 'failed', failure },
+    ]);
+  });
+
   it('folds repeated navigation checks and retains the eventual discovery result', () => {
     const events = [
       makeEvent({ type: 'TAB_OPENED', tabId: 10, timestamp: 1000 }),

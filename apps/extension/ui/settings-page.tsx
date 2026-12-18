@@ -99,6 +99,7 @@ export function SettingsPage() {
       setSaveFailed(true);
     }
   }
+  const version = chrome.runtime.getManifest().version;
   const sections = [
     {
       id: 'gateway',
@@ -131,6 +132,12 @@ export function SettingsPage() {
       label: t('Advanced'),
       summary: live?.debugMode ? t('Debug mode on') : t('Debug mode off'),
     },
+    {
+      id: 'about',
+      icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 11v5M12 8v.2',
+      label: t('About'),
+      summary: 'v' + version,
+    },
   ];
   const active =
     hash === '#section-marketplace'
@@ -141,7 +148,10 @@ export function SettingsPage() {
     <main class="settings-page">
       <header class="global-nav">
         <div class="global-nav-row">
-          <span class="global-nav-brand">AgentTabset</span>
+          <span class="global-nav-brand">
+            <img src="/logo.svg" width="24" height="24" alt="" />
+            AgentTabset
+          </span>
           <OpenSidePanel />
         </div>
       </header>
@@ -218,6 +228,38 @@ export function SettingsPage() {
               {saveFailed && (
                 <p role="alert">{t('Could not save your preferences.')}</p>
               )}
+            </section>
+          )}
+          {active === 'about' && (
+            <section id="section-about" aria-label={t('About')}>
+              <h2>{t('About')}</h2>
+              <div class="about-brand">
+                <img src="/logo.svg" width="56" height="56" alt="" />
+                <div>
+                  <strong>AgentTabset</strong>
+                  <br />v{version}
+                </div>
+              </div>
+              <p>
+                {t(
+                  'Each agent task gets a Chrome tab group. Inspect tools in the popup and manage tasks in the side panel.',
+                )}
+              </p>
+              {[
+                [t('Project on GitHub'), ''],
+                [t('Release notes'), '/releases'],
+                [t('Security model'), '/blob/main/docs/SECURITY.md'],
+              ].map(([label, path]) => (
+                <a
+                  key={path}
+                  href={'https://github.com/crypto-2042/agent-tabset' + path}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {label}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              ))}
             </section>
           )}
           <SettingsSections

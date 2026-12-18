@@ -72,6 +72,19 @@ export default defineConfig({
       'https://*/*',
       'http://127.0.0.1/*',
     ],
+    web_accessible_resources: offerOrigin
+      ? [
+          {
+            resources: ['market-review.html'],
+            matches: [
+              'https://*/*',
+              ...(allowLoopbackOffer
+                ? ['http://127.0.0.1/*', 'http://localhost/*']
+                : []),
+            ],
+          },
+        ]
+      : [],
     action: { default_title: 'AgentTabset' },
     content_security_policy: {
       // connect-src must permit the loopback bridge and the pairing rendezvous.

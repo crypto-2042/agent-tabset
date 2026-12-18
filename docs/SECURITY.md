@@ -10,9 +10,13 @@ The service worker owns authorization. Each browser action must match a Task own
 
 Only trusted extension views can request configuration changes. Only the side panel can delete a confirmed selection of finished tasks. The popup previews tools. A marketplace offer cannot install an adapter without review.
 
+The isolated marketplace bridge opens a modal in a closed shadow root. Only `market-review.html` is web-accessible for custom HTTPS markets and supported loopback builds. The standalone review remains private. The worker issues a single-use token to the isolated bridge and binds the extension frame to the originating tab and Chrome document ID on connection. A page-created copy has no review authority. The private message channel handles presentation and cancellation only. Permission prompts and installation stay in the extension, and the public bridge receives no token or review data.
+
 Chrome host access or temporary activeTab access allows a read-only toolbar preview on an active HTTP(S) tab, including tabs outside tasks. The preview validates native metadata from the top document. It never registers tools, executes adapters, creates a task or grants an agent access. Badge counts can also include adapter tools already discovered for the attached task and origin.
 
 The debug event log projects selected identifiers, tool names, outcomes and timings from loaded task events. It excludes arguments, page titles, URLs and results. The separate call tree can show recorded argument summaries.
+
+Failed calls store a local stage, the error code before outcome mapping, an optional allowlisted exception type and the tab selection observed before dispatch. The step and call tree show these fields only in debug mode. Tab selection does not imply window focus. Treat page-reported categories as untrusted hints. No exception message, stack or tool output is stored in these fields or sent to MCP. Output schema mismatch has its own local reason, while the client still receives `OUTCOME_UNKNOWN` and `DO_NOT_RETRY`.
 
 Completion summaries are untrusted assistant text rendered as plain text. They persist in local task history and are visible to the task owner. Exclude credentials, private page content and raw tool outputs. Diagnostics read local state without requesting grants or dispatching callbacks. For uncertain outcomes, the recovery action only focuses an attached page for manual inspection.
 

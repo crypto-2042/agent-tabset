@@ -1,4 +1,5 @@
 import type {
+  CallFailure,
   DiscoveryReason,
   ProviderIssue,
   JsonValue,
@@ -7,6 +8,10 @@ import type {
   ToolDescriptor,
   ProviderCallResult,
 } from '@agent-tabset/protocol';
+export type ReportStage = (
+  stage: CallFailure['stage'],
+  exception?: CallFailure['exception'],
+) => void;
 export interface WebMcpProvider {
   discover(
     taskId: TaskId,
@@ -22,5 +27,6 @@ export interface WebMcpProvider {
     tool: ToolDescriptor,
     args: { [key: string]: JsonValue },
     signal: AbortSignal,
+    report?: ReportStage,
   ): Promise<ProviderCallResult>;
 }

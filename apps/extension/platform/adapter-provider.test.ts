@@ -70,7 +70,7 @@ async function setup(pack: AdapterPackage = adapterPackage) {
     close: () => Promise.resolve(),
     hasPermission: () => Promise.resolve(permitted),
     grantedOrigins: () => Promise.resolve([]),
-    focus: () => Promise.resolve(),
+    focus: () => Promise.resolve(false),
     watchOpenedTab: () => ({ next: () => undefined, stop: () => {} }),
     groupOpenedTab: () => Promise.resolve(undefined),
   };
@@ -223,6 +223,29 @@ describe('adapter provider boundaries', () => {
     vi.stubGlobal('chrome', {});
     expect(await userScriptsAvailable()).toBe(false);
   });
+  it('drops untrusted exception names while preserving the adapter failure code', async () => {
+    const ctx = await setup();
+    const [tool] = await ctx.discover();
+    if (!tool) throw new Error('Missing declaration');
+    ctx.setRaw({
+      ok: false,
+      code: 'WEBMCP_EXECUTION_FAILED',
+      fault: { stage: 'adapter_init', exception: 'private text' },
+    });
+    const report = vi.fn();
+    await expect(
+      ctx.provider.execute(
+        ctx.tab,
+        tool,
+        {},
+        new AbortController().signal,
+        report,
+      ),
+    ).rejects.toMatchObject({ code: 'WEBMCP_EXECUTION_FAILED' });
+    expect(report).toHaveBeenLastCalledWith('adapter_init', 'Unknown');
+    expect(ctx.execute).toHaveBeenCalledTimes(1);
+  });
+
   it('pins injection to an isolated top document and browser-owned adapter identity', async () => {
     const ctx = await setup();
     const tools = await ctx.discover();

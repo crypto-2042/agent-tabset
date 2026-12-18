@@ -137,6 +137,11 @@ For extension runtime, browser integration, WebMCP, adapter, Side Panel, permiss
 pnpm test:e2e
 ```
 
+On macOS, request approval to run Chrome E2E tests outside the Codex sandbox
+from the first invocation, including targeted Playwright runs. Do not try a
+sandboxed launch first. The sandbox can block WindowServer access and cause
+Chrome for Testing to abort during startup.
+
 Do not silence failing checks by weakening TypeScript, validation, lint, security, or test rules.
 
 ## Definition of Done

@@ -17,6 +17,13 @@ test('language and theme follow Settings across extension pages', async () => {
     const panel = await context.newPage();
     await panel.goto(new URL('/sidepanel.html', worker.url()).href);
     const settings = await openSettings(panel);
+    await settings.getByRole('link', { name: 'About' }).click();
+    const about = settings.locator('#section-about');
+    const version = await worker.evaluate<string>(
+      'chrome.runtime.getManifest().version',
+    );
+    await expect(about).toContainText('v' + version);
+    await expect(about.locator('img')).toHaveJSProperty('naturalWidth', 64);
     await settings.getByRole('link', { name: 'Advanced' }).click();
     const separate = settings.getByLabel(
       'Use a separate window for new AI tasks',
@@ -91,6 +98,13 @@ test('language and theme follow Settings across extension pages', async () => {
       .selectOption('dark');
     await panel.emulateMedia({ colorScheme: 'light' });
     await expect(panel.locator('html')).toHaveCSS('color-scheme', 'dark');
+    await settings.getByRole('link', { name: '关于' }).click();
+    await settings.reload();
+    await expect(about.getByRole('link', { name: '发行说明' })).toHaveAttribute(
+      'href',
+      'https://github.com/crypto-2042/agent-tabset/releases',
+    );
+    await settings.getByRole('link', { name: '语言与主题' }).click();
     for (const page of ['popup', 'review']) {
       const view = await context.newPage();
       await view.goto(new URL('/' + page + '.html', worker.url()).href);

@@ -58,6 +58,12 @@ try {
   const text = parse(JsonObjectSchema, content[0])['text'];
   assert(typeof text === 'string');
   const status = parse(JsonObjectSchema, JSON.parse(text));
+  const version = parse(
+    JsonObjectSchema,
+    JSON.parse(readFileSync('package.json', 'utf8')),
+  )['version'];
+  assert.equal(status['pluginVersion'], version);
+  assert.equal(status['gatewayVersion'], version);
   assert.equal(status['state'], 'unpaired');
   assert.equal(status['ready'], false);
   assert.equal(status['nextAction'], 'CONNECT_IN_SETTINGS');

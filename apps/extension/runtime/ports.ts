@@ -31,7 +31,7 @@ export interface BrowserWorkspace {
     tabId: number,
     expectedGroupId: number,
     reason: 'explicit' | AdapterRisk,
-  ): Promise<void>;
+  ): Promise<boolean | undefined>;
   watchOpenedTab(source: RuntimeTab): {
     next(): number | undefined;
     stop(): void;

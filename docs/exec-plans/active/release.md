@@ -1,4 +1,4 @@
-# Public release 0.2.0
+# Public release 0.2.1
 
 - Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs built by Actions on release publication.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
@@ -22,3 +22,10 @@
 - Combined source selection and counts into Native and Market WebMCP tabs. Advanced settings use window switches and keep the selected activation mode visible while saving. Manual index refresh powers recommendations and update checks.
 - Added authenticated, task-free `browser_adapter_list` discovery with per-host descriptions. Page discovery and invocation checks remain unchanged.
 - Side panel steps show outcome, risk and duration tags. Single-page steps stay flat. Multi-page steps nest under consecutive page headings in execution order.
+
+## v0.2.1
+
+- Marketplace handoffs now open a tab-bound extension dialog. Successful installations show a brief nonblocking status. Missing user script access or unverified grants keep the guidance visible. Settings and Side Panel retain explicit standalone review.
+- Debug mode shows failure stage, original error code, recognized exception type and tab selection on failed tool steps. MCP responses and retry guidance are unchanged.
+- Added a shared extension logo and localized About view with the installed version and project links. Both READMEs now illustrate browser connections and task continuation and group setup steps in collapsible sections.
+- Updated the Vite override to 8.3.7. Include the shared logo in the offline archive and check both versions reported by browser_status against the release package.

@@ -6,7 +6,7 @@ import type { PauseReason } from '@agent-tabset/domain';
 import type { PanelSnapshot, TaskDto } from '@agent-tabset/protocol';
 import { ConfirmButton, useAction } from '../../ui/actions.js';
 import type { PanelSend } from '../../ui/actions.js';
-import { Activity } from './activity.js';
+import { Activity, FailureDetails } from './activity.js';
 import { SiteAccess } from './site-access.js';
 import { AgentIcon, agentKind, agentLabel } from './agent-icon.js';
 import {
@@ -173,6 +173,9 @@ function renderBasicStep(
               <span class="tag">{formatDuration(step.durationMs)}</span>
             )}
           </div>
+          {debug && step.status === 'failed' && step.failure && (
+            <FailureDetails failure={step.failure} />
+          )}
           {step.status === 'failed' && step.errorCode && (
             <span class="task-step-meta">
               {recoveryHint(step.errorCode)}

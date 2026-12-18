@@ -10,5 +10,5 @@ patchedDependencies:
 
 # Security fixes outside the versions resolved by WXT and lint tooling.
 overrides:
-  vite@8.3.0: 8.3.3
+  vite@8.3.0: 8.3.7
   minimatch@10.2.6: 11.0.10

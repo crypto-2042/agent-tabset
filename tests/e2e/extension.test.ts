@@ -312,7 +312,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       );
       expect(manifest).toMatchObject({
         manifest_version: 3,
-        version: '0.2.0',
+        version: '0.2.1',
         minimum_chrome_version: '140.0.7339.207',
         permissions: [
           'sidePanel',
