@@ -15,9 +15,11 @@ import type { GatewayRepository } from './gateways.js';
 
 export interface BridgePeer {
   retryState?(): GatewayConnection['retry'];
+  readonly ownerIds?: ConnectionId[];
+  readonly sessions?: GatewayConnection['sessions'];
   readonly socketOpen: boolean;
   status: 'connecting' | 'connected' | 'error';
-  identity(): ActiveConnection | undefined;
+  identity(id?: ConnectionId): ActiveConnection | undefined;
   reconnect(): Promise<void>;
   close(): Promise<void>;
 }
@@ -64,7 +66,8 @@ export class BridgeManager {
     if (this.status === 'error') return 'error';
     const current = this.peers.values().next().value;
     if (!current) return 'unpaired';
-    if (current.peer.identity()) return 'authenticated';
+    if (current.peer.ownerIds?.length || current.peer.identity())
+      return 'authenticated';
     return current.peer.socketOpen ? 'waiting' : 'offline';
   }
   connections(): GatewayConnection[] {
@@ -76,18 +79,14 @@ export class BridgeManager {
         status: peer.status,
         ...(peer.retryState?.() ? { retry: peer.retryState() } : {}),
         ...(connection ? { connection } : {}),
+        ...(peer.ownerIds ? { owners: peer.ownerIds } : {}),
+        ...(peer.sessions ? { sessions: peer.sessions } : {}),
       });
     });
   }
   identity(id?: ConnectionId): ActiveConnection | undefined {
-    const active = this.connections().flatMap((peer) =>
-      peer.connection ? [peer.connection] : [],
-    );
-    return id
-      ? active.find((item) => item.connectionId === id)
-      : active.length === 1
-        ? active[0]
-        : undefined;
+    const active = this.peers.values().next().value?.peer.identity(id);
+    return id && active?.connectionId !== id ? undefined : active;
   }
   reconnect(id?: GatewayId): Promise<void> {
     return this.serial(async () => {

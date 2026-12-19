@@ -8,6 +8,7 @@ import {
   parseBoundBridgeSettings,
   RpcRequestSchema,
   REQUEST_TIMEOUT_MS,
+  SESSION_PROTOCOL,
 } from '@agent-tabset/protocol';
 import type { BridgeSettings } from '@agent-tabset/protocol';
 import { DeferredBridgeTransport } from '../src/transport/deferred.js';
@@ -37,6 +38,53 @@ const request = () =>
   });
 
 describe('loopback bridge', () => {
+  it('withholds the session list from an unverified subscriber', async () => {
+    const settings = {
+      extensionId,
+      secret: 'b'.repeat(64),
+      port: await freePort(),
+    };
+    const bridge = new LocalWebSocketTransport(settings, {
+      allowAgentSwitch: true,
+    });
+    await bridge.start();
+    const socket = new WebSocket(
+      'ws://127.0.0.1:' + settings.port,
+      SESSION_PROTOCOL,
+      { origin: 'chrome-extension://' + extensionId },
+    );
+    const frames: string[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once('error', reject);
+        socket.once('open', () =>
+          socket.send(
+            JSON.stringify({
+              type: 'challenge',
+              protocolVersion: 2,
+              nonce: 'c'.repeat(64),
+            }),
+          ),
+        );
+        socket.on('message', (data) => {
+          if (!Buffer.isBuffer(data)) throw new Error('Expected a text frame');
+          frames.push(data.toString('utf8'));
+          if (frames.length === 1) {
+            bridge.updateSessions([]);
+            socket.send(
+              JSON.stringify({ type: 'sessions.proof', proof: '0'.repeat(64) }),
+            );
+          }
+        });
+        socket.once('close', () => resolve());
+      });
+      expect(frames).toEqual([expect.stringContaining('sessions.challenge')]);
+    } finally {
+      socket.terminate();
+      await bridge.close();
+    }
+  });
+
   it('authenticates with HMAC, correlates replies, and honors cancellation', async () => {
     const settings: BridgeSettings = {
       extensionId,

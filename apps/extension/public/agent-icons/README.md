@@ -8,6 +8,7 @@ the Task card. They are not loaded at runtime.
   Codex is an OpenAI product.
 - `dsh.png`: DeepSeek Harness application icon from the installed
   `DeepSeek Harness.app/Contents/Resources/icon.png`.
+- `workbuddy.png`: WorkBuddy mark from the installed `WorkBuddy.app/Contents/Resources/icon.icns`.
 - `cursor.png`: Cursor mark, `https://cursor.com/favicon.ico` (retrieved 2026-11-30).
 
 - `codebuddy.svg` and `qoder.svg` are the color variants from

@@ -27,6 +27,7 @@ import {
 } from '../entrypoints/sidepanel/agent-icon.js';
 
 export function connectionLabel(peer: GatewayConnection): string {
+  if (peer.owners && peer.owners.length > 1) return t('Gateway connected');
   if (peer.connection && peer.status === 'connected')
     return `${t('Connected to')} ${agentLabelFromClient(peer.connection.client)}`;
   return peer.status === 'error'
@@ -281,12 +282,17 @@ function GatewayCard({
   const action = useAction(send);
   const connected = peer.status === 'connected';
   const client = peer.connection?.client;
-  const stats = peer.connection?.stats;
+  const legacyStats = peer.connection?.stats;
+  const rows =
+    peer.sessions ??
+    (legacyStats
+      ? [{ stats: legacyStats, number: 0, type: undefined, busy: false }]
+      : []);
   return (
     <article aria-label={`${t('Gateway')} ${peer.port}`}>
       {action.feedback}
       <div class="settings-card-row">
-        {client && (
+        {client && !peer.sessions && (
           <span
             class="agent-icon"
             data-agent={agentKindFromClient(client)}
@@ -299,7 +305,7 @@ function GatewayCard({
           <h3 class="gateway-name" data-state={peer.status}>
             {connectionLabel(peer)}
           </h3>
-          {!peer.connection && (
+          {!peer.connection && !peer.owners?.length && (
             <small>
               {peer.status !== 'error'
                 ? t('Start a task in your AI assistant to establish a session.')
@@ -338,35 +344,54 @@ function GatewayCard({
           })}
         </p>
       )}
-      {stats && (
-        <section class="gateway-stats" aria-label={t('This connection')}>
-          <div class="gateway-stats-heading">
-            <h4>{t('This connection')}</h4>
-            {stats.lastResponseAt !== undefined && (
-              <small>
-                {t('Last response')}{' '}
-                {new Date(stats.lastResponseAt).toLocaleTimeString(language, {
-                  hour12: false,
-                })}
-              </small>
-            )}
-          </div>
-          <dl>
-            <div>
-              <dt>{t('Requests')}</dt>
-              <dd>{stats.requests}</dd>
-            </div>
-            <div>
-              <dt>{t('Tool calls')}</dt>
-              <dd>{stats.toolCalls}</dd>
-            </div>
-            <div>
-              <dt>{t('RPC errors')}</dt>
-              <dd data-error={stats.errors > 0}>{stats.errors}</dd>
-            </div>
-          </dl>
-        </section>
+      {peer.sessions && (
+        <h3>
+          {t('Online agents')} · {rows.length}
+        </h3>
       )}
+      {rows.map(({ number, type, busy, stats }) => {
+        const label = type
+          ? agentLabelFromClient({ type }) + ' #' + number
+          : t('This connection');
+        const kind = type && agentKindFromClient({ type });
+        return (
+          <section key={number} class="gateway-stats" aria-label={label}>
+            <div class="gateway-stats-heading">
+              <h4>
+                {kind && (
+                  <span class="agent-icon" data-agent={kind} aria-hidden="true">
+                    <AgentIcon kind={kind} />
+                  </span>
+                )}
+                {label}
+                {type && <small> · {busy ? t('In use') : t('Idle')}</small>}
+              </h4>
+              {stats.lastResponseAt !== undefined && (
+                <small>
+                  {t('Last response')}{' '}
+                  {new Date(stats.lastResponseAt).toLocaleTimeString(language, {
+                    hour12: false,
+                  })}
+                </small>
+              )}
+            </div>
+            <dl>
+              <div>
+                <dt>{t('Requests')}</dt>
+                <dd>{stats.requests}</dd>
+              </div>
+              <div>
+                <dt>{t('Tool calls')}</dt>
+                <dd>{stats.toolCalls}</dd>
+              </div>
+              <div>
+                <dt>{t('RPC errors')}</dt>
+                <dd data-error={stats.errors > 0}>{stats.errors}</dd>
+              </div>
+            </dl>
+          </section>
+        );
+      })}
       <dl class="gateway-facts">
         <dt>{t('Local endpoint')} · WebSocket</dt>
         <dd>

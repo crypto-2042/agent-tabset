@@ -9,6 +9,7 @@ it('shares workspace numbers across agents and reuses the first free number', ()
     {},
   ];
   expect(workspaceTitle('qoder', groups)).toBe('Qoder 2');
+  expect(workspaceTitle('workbuddy', groups)).toBe('WorkBuddy 2');
   expect(workspaceTitle('codebuddy', groups)).toBe('CodeBuddy 2');
   expect(workspaceTitle('codex', [{ title: 'CodeBuddy 1' }])).toBe('Codex 2');
   expect(workspaceTitle('unknown', groups)).toBe('AI 2');

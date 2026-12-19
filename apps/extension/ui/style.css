@@ -1828,9 +1828,14 @@ main > .runtime-issues {
 }
 .gateway-stats-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 6px;
+}
+.gateway-stats h4 {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 .gateway-stats h4,

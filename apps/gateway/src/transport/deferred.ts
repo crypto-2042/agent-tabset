@@ -1,5 +1,6 @@
 import { RuntimeFailure } from '@agent-tabset/protocol';
 import type {
+  AgentSessions,
   BoundBridgeSettings,
   ClientIdentity,
   ConnectionId,
@@ -15,6 +16,11 @@ import { LocalWebSocketTransport } from './websocket.js';
 // bridge starts live without requiring an MCP client restart. Supports live
 // unbind/rebind when explicit CLI `rebind` rotates the secret and extension ID.
 export class DeferredBridgeTransport implements BrowserTransport {
+  private sessions: AgentSessions = [];
+  updateSessions(sessions: AgentSessions): void {
+    this.sessions = sessions;
+    this.active?.updateSessions(sessions);
+  }
   private active: LocalWebSocketTransport | undefined;
   private lifecycle: Promise<void> = Promise.resolve();
   private closed = false;
@@ -42,6 +48,7 @@ export class DeferredBridgeTransport implements BrowserTransport {
         return;
       }
       this.active = transport;
+      transport.updateSessions(this.sessions);
     });
   }
 
@@ -68,7 +75,12 @@ export class DeferredBridgeTransport implements BrowserTransport {
         return;
       }
       this.active = transport;
+      transport.updateSessions(this.sessions);
     });
+  }
+
+  get multiplexed(): boolean {
+    return this.active?.multiplexed ?? false;
   }
 
   releaseSession(connectionId: ConnectionId): void {

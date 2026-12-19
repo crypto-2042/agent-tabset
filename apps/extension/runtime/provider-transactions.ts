@@ -40,7 +40,10 @@ export function cancellationError(signal: AbortSignal): RuntimeFailure {
     : new RuntimeFailure('REQUEST_CANCELLED');
 }
 export class DeferredProvider {
-  constructor(readonly run: () => Promise<unknown>) {}
+  constructor(
+    readonly origin: string,
+    readonly run: (foreground: boolean) => Promise<unknown>,
+  ) {}
 }
 
 type ProviderRequest = Extract<
@@ -230,7 +233,9 @@ export class ProviderTransactions {
           };
         });
       };
-      return new DeferredProvider(() => discover().catch(discoveryFailure));
+      return new DeferredProvider(origin, () =>
+        discover().catch(discoveryFailure),
+      );
     }
 
     const tool = session.tools.find(
@@ -268,7 +273,7 @@ export class ProviderTransactions {
       tool.id,
       callDetails,
     );
-    return new DeferredProvider(async () => {
+    return new DeferredProvider(new URL(tab.url).origin, async (foreground) => {
       const providerDeadline = new AbortController();
       const timer = setTimeout(
         () => providerDeadline.abort(new RuntimeFailure('REQUEST_TIMEOUT')),
@@ -297,6 +302,7 @@ export class ProviderTransactions {
           tab.tabId,
           tab.groupId,
           callDetails.risk,
+          foreground,
         );
         if (providerSignal.aborted) throw cancellationError(providerSignal);
         opened = this.browser.watchOpenedTab(tab);
@@ -359,7 +365,7 @@ export class ProviderTransactions {
                     verified.live,
                     openedTabId,
                     signal,
-                    callDetails.risk,
+                    foreground ? callDetails.risk : undefined,
                   )
                   .catch(() => undefined);
           await this.activity

@@ -21,7 +21,7 @@ interface Job {
   start: () => void;
   cancel: () => void;
 }
-// Prefer a different ready peer after each dispatch. Preserve order within a peer.
+// Prefer a different ready peer after each dispatch. Preserve order within each task.
 export class ProviderScheduler {
   private lastPeer: string | undefined;
   private readonly queued: Job[] = [];
@@ -79,7 +79,9 @@ export class ProviderScheduler {
   }
   private drain(): void {
     while (this.running.size < PROVIDER_LIMITS.active) {
+      // Only the head of each task may compete for a slot.
       const eligible = (job: Job) =>
+        this.queued.find((candidate) => candidate.task === job.task) === job &&
         (!job.foreground ||
           ![...this.running].some((active) => active.foreground)) &&
         ![...this.running].some((active) => active.task === job.task) &&

@@ -75,7 +75,27 @@ codebuddy plugin install agent-tabset@agent-tabset
 <details>
 <summary>WorkBuddy</summary>
 
-在[插件页面](https://www.codebuddy.cn/docs/workbuddy/Plugins)点击 **+** 添加第三方插件市场，输入仓库地址 `https://github.com/crypto-2042/agent-tabset.git`。在该市场中安装并启用 `agent-tabset`。WorkBuddy 可复用仓库根目录的 `.codebuddy-plugin/marketplace.json`，无需安装 CodeBuddy Code。
+WorkBuddy 5.13.2 可分别添加 MCP 和技能。解压同版本的插件 ZIP 或克隆本仓库，保留目录供 WorkBuddy 启动网关。
+
+1. 打开 **专家·技能·连接器 → 连接器 → 自定义连接器 → 添加 MCP**。将下面的配置合并到现有 JSON，保留其他服务。将 `args` 中的示例路径替换为本机文件的绝对路径。如果找不到 `node`，将 `command` 改成 Node.js 可执行文件的绝对路径。
+
+```json
+{
+  "mcpServers": {
+    "agent-tabset": {
+      "command": "node",
+      "args": ["/absolute/path/to/plugins/agent-tabset/runtime/gateway.js"],
+      "env": {
+        "AGENT_TABSET_CLIENT": "workbuddy"
+      }
+    }
+  }
+}
+```
+
+2. 保存配置。已有配置的用户请确认 `AGENT_TABSET_CLIENT` 为 `workbuddy`，重启 MCP 服务并新建会话。历史任务保留创建时的身份。
+3. 打开 **专家·技能·连接器 → 技能 → 添加技能 → 上传技能**，拖入包含 `SKILL.md` 的 `plugins/agent-tabset/skills/agent-tabset` 文件夹。
+4. 完成下方配对后，在 **设置 → 网关 → 在线助手** 中确认显示 WorkBuddy。
 
 </details>
 
@@ -143,7 +163,7 @@ flowchart LR
 
 在 **Settings → Language and theme（设置 → 语言与主题）** 中可选择英文（默认）或简体中文，主题支持跟随系统（默认）、浅色和深色。改动会即时同步到已打开的扩展页面。
 
-- **网关** 始终显示已配对的本机地址。发起浏览器任务后，面板显示当前已认证助手的图标和名称。统计按本次连接已响应的请求计算，工具调用和错误均计入请求总数。重新建立连接或切换助手后重新计数。
+- **网关** 显示已配对地址和连接状态。**在线助手** 按 MCP 会话列出图标、名称、编号、调用中或空闲状态及最近响应时间。请求数按浏览器响应计，包含工具调用和错误。切换助手或重连扩展会保留计数，会话退出后移除该行。同步更新扩展与网关后，多个助手可以在各自的任务中并行调用工具。同一任务内的工具发现和调用按顺序执行，需要激活标签页的调用轮流使用前台。单个助手断开时只暂停它自己正在运行的任务。各助手仍共享 Chrome 的登录状态和网站授权。
 - **适配器** 显示已安装总数，每页 5 个。点击条目查看网站范围、工具和来源，或停用、移除适配器。按 Esc 可关闭详情。移除适配器后，共享的网站授权仍会保留。
 - **网站访问权限** 中，点击“为网站授权”，输入主机名，确认协议、子域名和弹窗选项。Chrome 的网站授权覆盖该协议下的所有端口。单独授权的网站按每页 12 条显示，可搜索主机名或协议。
 - **高级** 集中管理调试模式和应用市场下载。仅配置了市场地址的版本会显示下载选项。开启下载后，安装包仍需经过校验和人工审核。
@@ -201,7 +221,7 @@ pnpm build:plugin
 pnpm verify:plugin
 ```
 
-浏览器直接加载 `apps/extension/.output/chrome-mv3-dev-market`，重新构建后点击“重新加载”。默认适配器市场指向独立的开发服务 `http://127.0.0.1:4173`。使用原生工具或本地导入适配器时无需启动市场。
+浏览器直接加载 `apps/extension/.output/chrome-mv3-dev-market`，重新构建后点击“重新加载”。测试同版本的网关改动时，先结束所有连接此网关的 MCP 会话，让旧 Hub 退出，再启动各助手。默认适配器市场指向独立的开发服务 `http://127.0.0.1:4173`。使用原生工具或本地导入适配器时无需启动市场。
 
 ### WebMCP Playground
 

@@ -2,10 +2,17 @@ import {
   AGENT_SWITCH_CLOSE_CODE,
   PROTOCOL_VERSION,
 } from '@agent-tabset/protocol';
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import {
+  randomBytes,
+  createHmac,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
   BridgeChallengeSchema,
+  SESSION_PROTOCOL,
+  SessionProofSchema,
   MAX_RPC_BYTES,
   parse,
   RpcRequestSchema,
@@ -15,6 +22,7 @@ import {
   safeParse,
 } from '@agent-tabset/protocol';
 import type {
+  AgentSessions,
   BridgeSettings,
   ClientIdentity,
   ConnectionId,
@@ -27,7 +35,7 @@ const AGENT_SWITCH_RECONNECT_TIMEOUT_MS = 5_000;
 
 export function proof(
   secret: string,
-  role: 'gateway' | 'extension',
+  role: 'gateway' | 'extension' | 'sessions.gateway' | 'sessions.extension',
   connectionId: string,
   nonce: string,
 ): string {
@@ -76,9 +84,11 @@ function awaitWithSignal<T>(
 export class LocalWebSocketTransport implements BrowserTransport {
   private server: WebSocketServer | undefined;
   private socket: WebSocket | undefined;
-  private authenticated: ConnectionId | undefined;
-  private handshake: Promise<void> | undefined;
-  private handshakeTarget: ConnectionId | undefined;
+  private readonly authenticated = new Set<ConnectionId>();
+  private readonly handshakes = new Map<ConnectionId, Promise<void>>();
+  get multiplexed(): boolean {
+    return this.allowAgentSwitch && this.socket?.protocol === SESSION_PROTOCOL;
+  }
   private switching: Promise<void> | undefined;
   private switchingTarget: ConnectionId | undefined;
   private readonly socketWaiters = new Set<SocketWaiter>();
@@ -88,6 +98,20 @@ export class LocalWebSocketTransport implements BrowserTransport {
   private peerExtensionVersion: string | undefined;
   private readonly pending = new Map<string, Pending>();
   private heartbeat: ReturnType<typeof setInterval> | undefined;
+  private sessions: AgentSessions = [];
+  private subscriber: WebSocket | undefined;
+
+  updateSessions(sessions: AgentSessions): void {
+    this.sessions = sessions;
+    const socket = this.subscriber;
+    if (
+      socket &&
+      socket === this.socket &&
+      socket.readyState === WebSocket.OPEN
+    )
+      socket.send(JSON.stringify({ type: 'sessions.update', sessions }));
+  }
+
   private readonly allowAgentSwitch: boolean;
 
   constructor(
@@ -120,10 +144,12 @@ export class LocalWebSocketTransport implements BrowserTransport {
           return;
         }
         this.socket = socket;
-        this.authenticated = undefined;
+        this.authenticated.clear();
+        this.handshakes.clear();
         this.challenge = undefined;
         for (const waiter of this.socketWaiters) waiter.resolve();
         this.socketWaiters.clear();
+        let sessionNonce: string | undefined;
         socket.on('message', (data, binary) => {
           if (this.socket !== socket) return;
           if (binary) {
@@ -141,6 +167,49 @@ export class LocalWebSocketTransport implements BrowserTransport {
               const challenge = safeParse(BridgeChallengeSchema, raw);
               if (challenge.success) {
                 this.challenge = challenge.output.nonce;
+                if (
+                  this.allowAgentSwitch &&
+                  (socket.protocol === SESSION_PROTOCOL ||
+                    socket.protocol === 'agent-tabset.sessions.v1')
+                ) {
+                  sessionNonce = randomBytes(32).toString('hex');
+                  socket.send(
+                    JSON.stringify({
+                      type: 'sessions.challenge',
+                      nonce: sessionNonce,
+                      proof: proof(
+                        this.settings.secret,
+                        'sessions.gateway',
+                        sessionNonce,
+                        this.challenge,
+                      ),
+                    }),
+                  );
+                }
+                return;
+              }
+            }
+            if (sessionNonce && this.challenge) {
+              const reply = safeParse(SessionProofSchema, raw);
+              if (reply.success) {
+                const expected = proof(
+                  this.settings.secret,
+                  'sessions.extension',
+                  sessionNonce,
+                  this.challenge,
+                );
+                if (
+                  !timingSafeEqual(
+                    Buffer.from(expected, 'hex'),
+                    Buffer.from(reply.output.proof, 'hex'),
+                  )
+                ) {
+                  socket.terminate();
+                  return;
+                }
+                sessionNonce = undefined;
+                this.subscriber = socket;
+                this.updateSessions(this.sessions);
                 return;
               }
             }
@@ -150,7 +219,8 @@ export class LocalWebSocketTransport implements BrowserTransport {
               return;
             }
             const response = result.output;
-            const pending = this.pending.get(response.id);
+            const key = response.connectionId + ':' + response.id;
+            const pending = this.pending.get(key);
             if (!pending) return; // A canceled request can still finish remotely.
             if (
               response.connectionId !== pending.request.connectionId ||
@@ -159,7 +229,7 @@ export class LocalWebSocketTransport implements BrowserTransport {
               socket.terminate();
               return;
             }
-            this.pending.delete(response.id);
+            this.pending.delete(key);
             pending.cleanup();
             pending.resolve(response);
           } catch {
@@ -168,12 +238,13 @@ export class LocalWebSocketTransport implements BrowserTransport {
         });
         socket.on('error', () => socket.terminate());
         socket.on('close', () => {
+          if (this.subscriber === socket) this.subscriber = undefined;
           if (this.socket !== socket) return;
           this.socket = undefined;
           this.challenge = undefined;
-          this.authenticated = undefined;
-          this.handshake = undefined;
-          this.handshakeTarget = undefined;
+          this.authenticated.clear();
+          this.handshakes.clear();
+
           for (const item of this.pending.values()) {
             item.cleanup();
             item.reject(new RuntimeFailure('GATEWAY_DISCONNECTED'));
@@ -192,13 +263,13 @@ export class LocalWebSocketTransport implements BrowserTransport {
   }
 
   extensionVersion(): string | undefined {
-    return this.authenticated ? this.peerExtensionVersion : undefined;
+    return this.authenticated.size ? this.peerExtensionVersion : undefined;
   }
 
   browserState() {
     if (this.socket?.readyState !== WebSocket.OPEN)
       return { state: 'disconnected' as const };
-    if (!this.authenticated) return { state: 'waiting_for_task' as const };
+    if (!this.authenticated.size) return { state: 'waiting_for_task' as const };
     return {
       state: 'authenticated' as const,
       ...(this.peerExtensionVersion
@@ -210,23 +281,31 @@ export class LocalWebSocketTransport implements BrowserTransport {
     };
   }
 
-  // Called by the shared Hub when the currently active stdio session exits cleanly or
-  // drops so the extension immediately pauses its Tasks and reconnects ready for
-  // another agent.
   releaseSession(connectionId: ConnectionId): void {
-    if (this.authenticated !== connectionId) return;
-    if (this.switching) return;
-    const old = this.socket;
-    if (!old) return;
-    this.detachSocketForSwitch(old);
+    const socket = this.socket;
+    if (!socket) return;
+    const handshake = this.handshakes.get(connectionId);
+    if (handshake) {
+      void handshake.then(
+        () => {
+          if (this.socket === socket) this.releaseSession(connectionId);
+        },
+        () => {},
+      );
+      return;
+    }
+    if (!this.authenticated.delete(connectionId)) return;
+    if (this.multiplexed && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'sessions.close', connectionId }));
+    } else if (!this.switching) this.detachSocketForSwitch(socket);
   }
 
   private detachSocketForSwitch(old: WebSocket): void {
     this.socket = undefined;
     this.challenge = undefined;
-    this.authenticated = undefined;
-    this.handshake = undefined;
-    this.handshakeTarget = undefined;
+    this.authenticated.clear();
+    this.handshakes.clear();
+
     for (const item of this.pending.values()) {
       item.cleanup();
       item.reject(new RuntimeFailure('GATEWAY_DISCONNECTED'));
@@ -295,46 +374,40 @@ export class LocalWebSocketTransport implements BrowserTransport {
     }
     if (this.socket?.readyState !== WebSocket.OPEN)
       throw new RuntimeFailure('GATEWAY_DISCONNECTED');
-    if (this.handshake && this.handshakeTarget !== request.connectionId)
-      throw new RuntimeFailure('RESOURCE_LIMIT');
-    if (this.authenticated && this.authenticated !== request.connectionId) {
-      if (!this.allowAgentSwitch) throw new RuntimeFailure('TASK_NOT_OWNED');
-      if (this.pending.size > 0 || this.handshake)
+    const id = request.connectionId;
+    if (!this.multiplexed) {
+      if (this.handshakes.size && !this.handshakes.has(id))
         throw new RuntimeFailure('RESOURCE_LIMIT');
-      await awaitWithSignal(
-        this.switchActiveAgent(request.connectionId),
-        signal,
-      );
+      if (this.authenticated.size && !this.authenticated.has(id)) {
+        if (!this.allowAgentSwitch) throw new RuntimeFailure('TASK_NOT_OWNED');
+        if (this.pending.size || this.handshakes.size)
+          throw new RuntimeFailure('RESOURCE_LIMIT');
+        await awaitWithSignal(this.switchActiveAgent(id), signal);
+      }
     }
-    if (this.socket?.readyState !== WebSocket.OPEN)
+    const socket = this.socket;
+    if (socket?.readyState !== WebSocket.OPEN)
       throw new RuntimeFailure('GATEWAY_DISCONNECTED');
-    if (!this.authenticated) {
-      if (this.handshake && this.handshakeTarget !== request.connectionId)
-        throw new RuntimeFailure('RESOURCE_LIMIT');
-      const socket = this.socket;
-      const effectiveClient = client ?? this.client;
-      if (!this.handshake) {
-        this.handshakeTarget = request.connectionId;
-        this.handshake = this.authenticate(
-          request.connectionId,
-          effectiveClient,
-        ).catch((error) => {
-          socket.terminate();
-          throw error;
-        });
+    if (!this.authenticated.has(id)) {
+      let handshake = this.handshakes.get(id);
+      if (!handshake) {
+        if (this.pending.size >= 128)
+          throw new RuntimeFailure('RESOURCE_LIMIT');
+        const run = this.authenticate(id, client ?? this.client)
+          .catch((error: unknown) => {
+            socket.terminate();
+            throw error;
+          })
+          .finally(() => {
+            if (this.handshakes.get(id) === run) this.handshakes.delete(id);
+          });
+        this.handshakes.set(id, run);
+        handshake = run;
       }
-      const current = this.handshake;
-      try {
-        await awaitWithSignal(current, signal);
-      } finally {
-        if (this.handshake === current) {
-          this.handshake = undefined;
-          this.handshakeTarget = undefined;
-        }
-      }
+      await awaitWithSignal(handshake, signal);
     }
-    if (this.authenticated !== request.connectionId)
-      throw new RuntimeFailure('TASK_NOT_OWNED');
+    if (socket !== this.socket || !this.authenticated.has(id))
+      throw new RuntimeFailure('GATEWAY_DISCONNECTED');
     return this.send(request, signal);
   }
 
@@ -403,7 +476,7 @@ export class LocalWebSocketTransport implements BrowserTransport {
     this.client = client;
     this.peerExtensionVersion = response.result.extensionVersion;
     this.scripts = response.result.capabilities.adapters;
-    this.authenticated = connectionId;
+    this.authenticated.add(connectionId);
   }
 
   private send(
@@ -415,7 +488,8 @@ export class LocalWebSocketTransport implements BrowserTransport {
       return Promise.reject(new RuntimeFailure('GATEWAY_DISCONNECTED'));
     if (signal?.aborted)
       return Promise.reject(new RuntimeFailure('REQUEST_CANCELLED'));
-    if (this.pending.has(request.id))
+    const key = request.connectionId + ':' + request.id;
+    if (this.pending.has(key))
       return Promise.reject(new RuntimeFailure('INVALID_ARGUMENT'));
     if (this.pending.size >= 128)
       return Promise.reject(new RuntimeFailure('RESOURCE_LIMIT'));
@@ -428,9 +502,9 @@ export class LocalWebSocketTransport implements BrowserTransport {
       const finish = (
         code: 'REQUEST_TIMEOUT' | 'REQUEST_CANCELLED' | 'GATEWAY_DISCONNECTED',
       ) => {
-        const item = this.pending.get(request.id);
+        const item = this.pending.get(key);
         if (!item) return;
-        this.pending.delete(request.id);
+        this.pending.delete(key);
         item.cleanup();
         reject(new RuntimeFailure(code));
         if (
@@ -461,7 +535,7 @@ export class LocalWebSocketTransport implements BrowserTransport {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
       };
-      this.pending.set(request.id, { request, resolve, reject, cleanup });
+      this.pending.set(key, { request, resolve, reject, cleanup });
       signal?.addEventListener('abort', abort, { once: true });
       socket.send(text, (error) => {
         if (error) finish('GATEWAY_DISCONNECTED');
@@ -476,7 +550,8 @@ export class LocalWebSocketTransport implements BrowserTransport {
     this.socketWaiters.clear();
     const currentSocket = this.socket;
     this.socket = undefined;
-    this.authenticated = undefined;
+    this.authenticated.clear();
+    this.handshakes.clear();
     this.challenge = undefined;
     if (options.forUpgrade && currentSocket?.readyState === WebSocket.OPEN) {
       // Signal the extension with close code 4001 so it reconnects rapidly to the

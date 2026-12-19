@@ -391,7 +391,9 @@ export function TaskCard({
   const connectionStatus =
     indexed?.connectionStatus ??
     snapshot.connections.find(
-      (peer) => peer.connection?.connectionId === task.owner.connectionId,
+      (peer) =>
+        peer.owners?.includes(task.owner.connectionId) ??
+        peer.connection?.connectionId === task.owner.connectionId,
     )?.status ??
     'disconnected';
   const disconnected = connectionStatus !== 'connected';

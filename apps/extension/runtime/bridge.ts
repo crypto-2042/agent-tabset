@@ -8,11 +8,15 @@ import {
   CHANNEL_CLOSING,
 } from '../platform/bridge-channel.js';
 import type { BridgeChannel } from '../platform/bridge-channel.js';
-import type { GatewayId } from '@agent-tabset/domain';
 import { userScriptsAvailable } from '../platform/adapter-provider.js';
 import type { ActivityLog } from './ports.js';
 import {
   CancelSchema,
+  SessionChallengeSchema,
+  SessionCloseSchema,
+  MAX_AGENT_SESSIONS,
+  SessionUpdateSchema,
+  type AgentSessions,
   MAX_RPC_BYTES,
   parse,
   REQUEST_TIMEOUT_MS,
@@ -42,20 +46,13 @@ export interface RequestHandler {
     request: RpcRequest,
     client: ClientIdentity,
     signal: AbortSignal,
-    gatewayId?: GatewayId,
   ): Promise<RpcResponse>;
 }
 export class ExtensionBridge {
+  sessions: AgentSessions | undefined;
   private socket: BridgeChannel | undefined;
-  private connectionId: ConnectionId | undefined;
-  private runtimeConnectionId: ConnectionId | undefined;
-  private authenticating: BridgeChannel | undefined;
-  private stats: NonNullable<ActiveConnection['stats']> = {
-    requests: 0,
-    toolCalls: 0,
-    errors: 0,
-  };
-  private client: ClientIdentity = { type: 'unknown' };
+  private readonly owners = new Map<ConnectionId, ActiveConnection>();
+  private readonly authenticating = new Map<ConnectionId, BridgeChannel>();
   private readonly pending = new Map<string, AbortController>();
   private retry: ReturnType<typeof setTimeout> | undefined;
   private reconnecting: Promise<void> | undefined;
@@ -84,16 +81,30 @@ export class ExtensionBridge {
   get socketOpen() {
     return this.socket?.readyState === CHANNEL_OPEN;
   }
-  identity(): ActiveConnection | undefined {
-    return this.status === 'connected' &&
-      this.runtimeConnectionId &&
-      this.socket?.readyState === CHANNEL_OPEN
-      ? {
-          connectionId: this.runtimeConnectionId,
-          client: this.client,
-          stats: { ...this.stats },
-        }
-      : undefined;
+  get ownerIds(): ConnectionId[] {
+    return [...this.owners.values()].map((owner) => owner.connectionId);
+  }
+  identity(id?: ConnectionId): ActiveConnection | undefined {
+    if (this.status !== 'connected' || !this.socketOpen) return undefined;
+    const owner = id
+      ? [...this.owners.values()].find((item) => item.connectionId === id)
+      : this.owners.size === 1
+        ? this.owners.values().next().value
+        : undefined;
+    return (
+      owner && {
+        ...owner,
+        ...(owner.stats ? { stats: { ...owner.stats } } : {}),
+      }
+    );
+  }
+  private clearOwners(): ConnectionId[] {
+    const ids = this.ownerIds;
+    this.owners.clear();
+    this.authenticating.clear();
+    for (const controller of this.pending.values()) controller.abort();
+    this.pending.clear();
+    return ids;
   }
   private setStatus(next: 'connecting' | 'connected' | 'error'): void {
     if (this.status === next) return;
@@ -124,15 +135,12 @@ export class ExtensionBridge {
       clearTimeout(this.retry);
       this.retry = undefined;
     }
-    const owner = this.runtimeConnectionId;
     const socket = this.socket;
+    this.sessions = undefined;
     this.socket = undefined;
-    this.connectionId = undefined;
-    this.runtimeConnectionId = undefined;
-    for (const controller of this.pending.values()) controller.abort();
-    this.pending.clear();
+    const owners = this.clearOwners();
     socket?.close();
-    if (owner) await this.disconnected(owner);
+    await Promise.all(owners.map((owner) => this.disconnected(owner)));
   }
   reconnect(): Promise<void> {
     if (this.closed) return Promise.resolve();
@@ -184,20 +192,16 @@ export class ExtensionBridge {
       );
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
-      const owner = this.runtimeConnectionId;
+      const owners = this.clearOwners();
       const fastSwitch =
-        event?.code === AGENT_SWITCH_CLOSE_CODE && owner !== undefined;
+        event?.code === AGENT_SWITCH_CLOSE_CODE && owners.length > 0;
+      this.sessions = undefined;
       this.socket = undefined;
-      this.connectionId = undefined;
-      this.runtimeConnectionId = undefined;
       if (this.status !== 'error') this.setStatus('connecting');
       else this.onStatusChange();
-      for (const controller of this.pending.values()) controller.abort();
-      this.pending.clear();
-      if (owner)
-        void this.disconnected(owner, fastSwitch).catch(() => {
-          this.setStatus('error');
-        });
+      void Promise.all(
+        owners.map((owner) => this.disconnected(owner, fastSwitch)),
+      ).catch(() => this.setStatus('error'));
       if (fastSwitch) this.cause = 'switch';
       this.scheduleReconnect(fastSwitch);
     };
@@ -301,6 +305,46 @@ export class ExtensionBridge {
     )
       throw new RuntimeFailure('INVALID_ARGUMENT');
     const raw: unknown = JSON.parse(data);
+    if (typeof raw === 'object' && raw !== null) {
+      const type: unknown = Reflect.get(raw, 'type');
+      if (type === 'sessions.challenge') {
+        const challenge = parse(SessionChallengeSchema, raw);
+        const suffix = challenge.nonce + ':' + nonce;
+        if (
+          !(await this.verify(
+            settings,
+            'sessions.gateway:' + suffix,
+            challenge.proof,
+          ))
+        )
+          throw new RuntimeFailure('INVALID_HANDSHAKE');
+        const proof = await this.sign(settings, 'sessions.extension:' + suffix);
+        if (this.socket !== socket || socket.readyState !== CHANNEL_OPEN)
+          return;
+        if (this.sessions) throw new RuntimeFailure('INVALID_HANDSHAKE');
+        this.sessions = [];
+        socket.send(JSON.stringify({ type: 'sessions.proof', proof }));
+        return;
+      }
+      if (type === 'sessions.close') {
+        const { connectionId } = parse(SessionCloseSchema, raw);
+        const owner = this.owners.get(connectionId);
+        if (!owner) throw new RuntimeFailure('INVALID_HANDSHAKE');
+        this.owners.delete(connectionId);
+        for (const [key, controller] of this.pending)
+          if (key.startsWith(connectionId + ':')) controller.abort();
+        if (!this.owners.size) this.setStatus('connecting');
+        else this.onStatusChange();
+        await this.disconnected(owner.connectionId);
+        return;
+      }
+      if (type === 'sessions.update') {
+        if (!this.sessions) throw new RuntimeFailure('INVALID_HANDSHAKE');
+        this.sessions = parse(SessionUpdateSchema, raw).sessions;
+        this.onResponse();
+        return;
+      }
+    }
     if (
       typeof raw === 'object' &&
       raw !== null &&
@@ -308,10 +352,10 @@ export class ExtensionBridge {
     ) {
       const cancel = safeParse(CancelSchema, raw);
       if (cancel.success) {
-        if (cancel.output.connectionId !== this.connectionId)
+        if (!this.owners.has(cancel.output.connectionId))
           throw new RuntimeFailure('INVALID_HANDSHAKE');
         this.pending
-          .get(cancel.output.id)
+          .get(cancel.output.connectionId + ':' + cancel.output.id)
           ?.abort(
             new RuntimeFailure(cancel.output.reason ?? 'REQUEST_CANCELLED'),
           );
@@ -320,12 +364,15 @@ export class ExtensionBridge {
     }
     const request = parse(RpcRequestSchema, raw);
     if (request.method === 'bridge.hello') {
-      if (this.authenticating === socket)
+      if (
+        this.authenticating.has(request.connectionId) ||
+        this.owners.has(request.connectionId) ||
+        this.owners.size + this.authenticating.size >= MAX_AGENT_SESSIONS
+      )
         throw new RuntimeFailure('INVALID_HANDSHAKE');
-      this.authenticating = socket;
+      this.authenticating.set(request.connectionId, socket);
       try {
         if (
-          this.connectionId ||
           request.params.nonce !== nonce ||
           !(await this.verify(
             settings,
@@ -348,10 +395,13 @@ export class ExtensionBridge {
         );
         if (this.socket !== socket || socket.readyState !== CHANNEL_OPEN)
           return;
-        this.connectionId = request.connectionId;
-        this.runtimeConnectionId = runtimeId;
-        this.client = request.params.client;
-        this.stats = { requests: 0, toolCalls: 0, errors: 0 };
+        if (this.ownerIds.includes(runtimeId))
+          throw new RuntimeFailure('INVALID_HANDSHAKE');
+        this.owners.set(request.connectionId, {
+          connectionId: runtimeId,
+          client: request.params.client,
+          stats: { requests: 0, toolCalls: 0, errors: 0 },
+        });
         this.attempts = 0;
         if (this.retry) {
           clearTimeout(this.retry);
@@ -394,22 +444,28 @@ export class ExtensionBridge {
           .catch(() => {});
         return;
       } finally {
-        if (this.authenticating === socket) this.authenticating = undefined;
+        if (this.authenticating.get(request.connectionId) === socket)
+          this.authenticating.delete(request.connectionId);
       }
     }
-    if (!this.runtimeConnectionId || request.connectionId !== this.connectionId)
-      throw new RuntimeFailure('INVALID_HANDSHAKE');
-    if (this.pending.has(request.id))
-      throw new RuntimeFailure('INVALID_ARGUMENT');
-    // Count only replies on the authenticated socket. Late results from a
-    // previous connection must not affect the new client's counters.
+    const owner = this.owners.get(request.connectionId);
+    if (!owner) throw new RuntimeFailure('INVALID_HANDSHAKE');
+    const key = request.connectionId + ':' + request.id;
+    if (this.pending.has(key)) throw new RuntimeFailure('INVALID_ARGUMENT');
     const respond = (encoded: string, failed: boolean) => {
-      if (this.socket !== socket || socket.readyState !== CHANNEL_OPEN) return;
+      if (
+        this.socket !== socket ||
+        socket.readyState !== CHANNEL_OPEN ||
+        this.owners.get(request.connectionId) !== owner
+      )
+        return;
       socket.send(encoded);
-      this.stats.requests++;
-      if (request.method === 'browser_webmcp_call') this.stats.toolCalls++;
-      if (failed) this.stats.errors++;
-      this.stats.lastResponseAt = Date.now();
+      if (owner.stats) {
+        owner.stats.requests++;
+        if (request.method === 'browser_webmcp_call') owner.stats.toolCalls++;
+        if (failed) owner.stats.errors++;
+        owner.stats.lastResponseAt = Date.now();
+      }
       this.onResponse();
     };
     if (this.pending.size >= 128) {
@@ -434,7 +490,7 @@ export class ExtensionBridge {
         Date.now() + REQUEST_TIMEOUT_MS,
       ) - EXTENSION_RESPONSE_MARGIN_MS;
     const controller = new AbortController();
-    this.pending.set(request.id, controller);
+    this.pending.set(key, controller);
     const timer = setTimeout(
       () => controller.abort(new RuntimeFailure('REQUEST_TIMEOUT')),
       Math.max(0, deadlineAt - Date.now()),
@@ -446,16 +502,15 @@ export class ExtensionBridge {
         parse(RpcRequestSchema, {
           ...request,
           deadlineAt,
-          connectionId: this.runtimeConnectionId,
+          connectionId: owner.connectionId,
         }),
-        this.client,
+        owner.client,
         controller.signal,
-        this.profile.id,
       );
       if (
         response.id !== request.id ||
         response.method !== request.method ||
-        response.connectionId !== this.runtimeConnectionId
+        response.connectionId !== owner.connectionId
       )
         throw new RuntimeFailure('INTERNAL_ERROR');
       encoded = JSON.stringify(
@@ -479,8 +534,7 @@ export class ExtensionBridge {
       });
     } finally {
       clearTimeout(timer);
-      if (this.pending.get(request.id) === controller)
-        this.pending.delete(request.id);
+      if (this.pending.get(key) === controller) this.pending.delete(key);
     }
     respond(encoded, failed);
   }

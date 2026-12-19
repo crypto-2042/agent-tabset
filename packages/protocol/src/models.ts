@@ -33,6 +33,7 @@ export const CLIENT_TYPES = [
   'zed',
   'opencode',
   'codebuddy',
+  'workbuddy',
   'zcode',
   'qoder',
   'aider',
@@ -54,6 +55,7 @@ export type ClientType = (typeof CLIENT_TYPES)[number];
 export function inferClientType(name: string | undefined): ClientType {
   const value = name?.toLowerCase() ?? '';
   if (!value) return 'unknown';
+  if (/work[ _-]?buddy/.test(value)) return 'workbuddy';
   if (/code[ _-]?buddy/.test(value)) return 'codebuddy';
   if (/(?:^|[^a-z])z[ _-]?code(?:$|[^a-z])/.test(value)) return 'zcode';
   if (value.includes('qoder')) return 'qoder';

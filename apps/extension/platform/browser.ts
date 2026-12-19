@@ -30,6 +30,7 @@ const MARKS: Record<ClientType, string> = {
   zed: 'Zed',
   opencode: 'OpenCode',
   codebuddy: 'CodeBuddy',
+  workbuddy: 'WorkBuddy',
   zcode: 'ZCode',
   qoder: 'Qoder',
   aider: 'Aider',
@@ -201,17 +202,24 @@ export class ChromeWorkspace implements BrowserWorkspace {
       throw new RuntimeFailure('TAB_NOT_OWNED');
     await chrome.tabs.remove(tabId);
   }
+  async requiresActivation(risk: AdapterRisk) {
+    const mode = await readTabActivation();
+    return mode === 'always' || (mode === 'smart' && risk !== 'READ');
+  }
   async focus(
     tabId: number,
     expectedGroupId: number,
     reason: 'explicit' | AdapterRisk,
+    canActivate = true,
   ): Promise<boolean | undefined> {
-    const mode = reason === 'explicit' ? 'always' : await readTabActivation();
+    const activate =
+      reason === 'explicit' || (await this.requiresActivation(reason));
     const tab = await chrome.tabs.get(tabId);
     if (tab.groupId !== expectedGroupId)
       throw new RuntimeFailure('TAB_NOT_OWNED');
-    if (mode === 'background' || (mode === 'smart' && reason === 'READ'))
-      return tab.active;
+    if (!activate) return tab.active;
+    // The mode may have changed since queue admission. Never steal another call's foreground slot.
+    if (!canActivate) throw new RuntimeFailure('RESOURCE_LIMIT');
     const selected = tab.active
       ? tab
       : await chrome.tabs.update(tabId, { active: true });

@@ -75,7 +75,27 @@ codebuddy plugin install agent-tabset@agent-tabset
 <details>
 <summary>WorkBuddy</summary>
 
-On the [Plugins page](https://www.codebuddy.cn/docs/workbuddy/Plugins), click **+** to add a third-party marketplace. Enter `https://github.com/crypto-2042/agent-tabset.git`, then install and enable `agent-tabset` from that marketplace. WorkBuddy can use the repository's `.codebuddy-plugin/marketplace.json` directly. CodeBuddy Code is optional.
+In WorkBuddy 5.13.2, add the MCP server and skill separately. Extract the matching plugin ZIP or clone this repository. Keep the folder in place so WorkBuddy can launch the Gateway.
+
+1. Open **专家·技能·连接器 → 连接器 → 自定义连接器 → 添加 MCP**. Merge the following into your existing JSON, preserving other servers. Replace the example in `args` with the absolute path to your file. If WorkBuddy cannot find `node`, use the absolute path to the Node.js executable in `command`.
+
+```json
+{
+  "mcpServers": {
+    "agent-tabset": {
+      "command": "node",
+      "args": ["/absolute/path/to/plugins/agent-tabset/runtime/gateway.js"],
+      "env": {
+        "AGENT_TABSET_CLIENT": "workbuddy"
+      }
+    }
+  }
+}
+```
+
+2. Save the configuration. For an existing install, set `AGENT_TABSET_CLIENT` to `workbuddy`, restart the MCP server and start a new session. Existing tasks keep their original identity.
+3. Open **专家·技能·连接器 → 技能 → 添加技能 → 上传技能** and drop in the `plugins/agent-tabset/skills/agent-tabset` folder containing `SKILL.md`.
+4. After pairing below, check for WorkBuddy under **Settings → Gateway → Online agents**.
 
 </details>
 
@@ -143,7 +163,7 @@ Open Settings with the gear in the toolbar popup or side panel. Success messages
 
 **Settings → Language and theme** offers English (default), Simplified Chinese, and system (default), light or dark appearance. Preferences apply immediately across extension views.
 
-- **Gateway** always shows the paired local endpoint. Start a browser task to see the current authenticated assistant's name and icon. Requests count replies on this connection, including tool calls and errors. A new connection or assistant switch resets the counters.
+- **Gateway** shows the paired endpoint and connection state. **Online agents** lists each MCP session with its icon, name, number, busy or idle state and last response time. Requests count browser replies, including tool calls and errors. Counts survive assistant switches and extension reconnects. Rows disappear when sessions end. With both the extension and Gateway updated, different assistants can run tools in parallel in their own tasks. Each task queues its provider operations. Calls requiring tab activation share one foreground slot. Disconnecting one assistant pauses only its running tasks. All assistants share Chrome site grants and sign-ins.
 - **Adapters** shows the installed total and lists five entries per page. Select an entry to review its scope, tools and source, or to disable or remove it. Press Esc to close the dialog. Removing an adapter leaves shared site grants in place.
 - **Site access** lets you grant access by hostname. Review the protocol, subdomains and pop-up option before granting. Chrome covers all ports for the selected protocol. Search individual grants by host or protocol and browse 12 per page.
 - **Advanced** contains debug mode and marketplace downloads. The download option appears only in builds with a configured marketplace. Packages still require validation and user review.
@@ -201,7 +221,7 @@ pnpm build:plugin
 pnpm verify:plugin
 ```
 
-Load `apps/extension/.output/chrome-mv3-dev-market` directly and reload it after rebuilding. The default adapter marketplace points to a separate development service at `http://127.0.0.1:4173`. Native tools and local adapter imports work without it.
+Load `apps/extension/.output/chrome-mv3-dev-market` directly and reload it after rebuilding. To test a rebuilt Gateway with the same version, end all MCP sessions using that Hub so it exits, then restart the assistants. The default adapter marketplace points to a separate development service at `http://127.0.0.1:4173`. Native tools and local adapter imports work without it.
 
 ### WebMCP Playground
 

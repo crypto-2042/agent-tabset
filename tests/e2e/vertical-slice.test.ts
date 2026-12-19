@@ -81,6 +81,7 @@ async function verticalSlice() {
     },
   );
   let client: TestMcpClient | undefined;
+  let second: TestMcpClient | undefined;
   try {
     verifyTestBrowser(context);
     let worker =
@@ -237,8 +238,9 @@ async function verticalSlice() {
     ).toMatchObject({ status: 'completed' });
     await expect(page.locator('#value')).toHaveText('42');
 
-    // A second Task can open and discover tools while the first Task holds the
-    // foreground. Its tool call waits for the first invocation to finish.
+    // A second owner must finish a real tool call before the first callback is released.
+    second = new TestMcpClient(config, 'workbuddy');
+    await second.initialize('CodeBuddy');
     const barrier = tools.find((tool) => tool.name === 'wait_for_release');
     if (!barrier) throw new Error('No native barrier tool');
     const taskCard = panel.locator(`#task-${task.id}`);
@@ -276,13 +278,13 @@ async function verticalSlice() {
     await expect(progress).toContainText('Calling tool');
     const concurrentTask = parse(
       TaskResultSchema,
-      await mcp.call('browser_task_create', {
+      await second.call('browser_task_create', {
         title: 'Concurrent native task',
       }),
     ).task;
     const concurrentTab = parse(
       TabOpenResultSchema,
-      await mcp.call('browser_tab_open', {
+      await second.call('browser_tab_open', {
         taskId: concurrentTask.id,
         url: `${origin}/?parallel`,
       }),
@@ -291,12 +293,28 @@ async function verticalSlice() {
       await worker.evaluate(
         `chrome.tabs.get(${concurrentTab.tab.tabId}).then(tab => chrome.tabGroups.get(tab.groupId))`,
       ),
-    ).toMatchObject({ title: 'Claude 2' });
+    ).toMatchObject({ title: 'WorkBuddy 2' });
     const concurrentRead = concurrentTab.discovery?.tools.find(
       (tool) => tool.name === 'read_value',
     );
     if (!concurrentRead) throw new Error('No concurrent read tool');
-    const queuedRead = mcp.call('browser_webmcp_call', {
+    expect(
+      await second.call('browser_webmcp_call', {
+        taskId: task.id,
+        tabId: opened.tabId,
+        toolId: barrier.id,
+        arguments: {},
+      }),
+    ).toMatchObject({ code: 'TASK_NOT_OWNED' });
+    expect(
+      await second.call('browser_webmcp_call', {
+        taskId: concurrentTask.id,
+        tabId: opened.tabId,
+        toolId: barrier.id,
+        arguments: {},
+      }),
+    ).toMatchObject({ code: 'TAB_NOT_OWNED' });
+    const parallelRead = second.call('browser_webmcp_call', {
       taskId: concurrentTask.id,
       tabId: concurrentTab.tab.tabId,
       toolId: concurrentRead.id,
@@ -307,13 +325,14 @@ async function verticalSlice() {
         'chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab?.id)',
       ),
     ).toBe(opened.tabId);
+    expect(await parallelRead).toMatchObject({ status: 'completed' });
+    await expect(progress).toContainText('Calling tool');
     await page
       .locator('html')
       .evaluate((element) =>
         element.setAttribute('data-native-release', 'yes'),
       );
     expect(await heldNative).toMatchObject({ status: 'completed' });
-    expect(await queuedRead).toMatchObject({ status: 'completed' });
     await expect(progress).toHaveCount(0);
     expect(
       parse(
@@ -327,7 +346,8 @@ async function verticalSlice() {
     await expect(
       taskCard.getByText('Compare with the second page'),
     ).toHaveCount(0);
-    await mcp.call('browser_task_complete', { taskId: concurrentTask.id });
+    await second.call('browser_task_complete', { taskId: concurrentTask.id });
+    await second.close();
     await panel.getByRole('button', { name: 'View finished task' }).click();
     const doneCard = panel.locator(`#task-${concurrentTask.id}`);
     await expect(doneCard.getByLabel('Execution steps')).toBeVisible();
@@ -701,6 +721,7 @@ async function verticalSlice() {
     expect(next.page.data.items).toHaveLength(50);
     expect(next.page.data.items[0]?.id).not.toBe(first.page.data.items[0]?.id);
   } finally {
+    await second?.close();
     await client?.close();
     await context.close();
     await new Promise<void>((resolve, reject) =>

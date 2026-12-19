@@ -14,11 +14,14 @@ import { WebSocket } from 'ws';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AGENT_SWITCH_CLOSE_CODE,
+  ConnectionIdSchema,
+  SESSION_PROTOCOL,
   parse,
   RpcRequestSchema,
   safeParse,
 } from '@agent-tabset/protocol';
 import type { ConnectionId } from '@agent-tabset/protocol';
+import { connectAndAuth } from '../src/transport/hub-socket.js';
 import { proof } from '../src/transport/websocket.js';
 import { hubDescriptorPath, startGatewayHub } from '../src/transport/hub.js';
 import type { GatewayHub } from '../src/transport/hub.js';
@@ -53,6 +56,7 @@ const extensionB = 'b'.repeat(32);
 interface MockExtension {
   readonly hellos: { connectionId: string; clientType: string }[];
   readonly closeCodes: number[];
+  holding(): boolean;
   holdNextCall(): () => void;
   close(): void;
 }
@@ -63,6 +67,7 @@ async function connectMockExtension(options: {
   secret: string;
   extensionVersion?: string;
   autoReconnectOnSwitch?: boolean;
+  multiplexed?: boolean;
 }): Promise<MockExtension> {
   const hellos: { connectionId: string; clientType: string }[] = [];
   const closeCodes: number[] = [];
@@ -73,9 +78,13 @@ async function connectMockExtension(options: {
 
   const openSocket = (): Promise<void> =>
     new Promise((resolveOpen, rejectOpen) => {
-      const socket = new WebSocket(`ws://127.0.0.1:${options.port}`, {
-        origin: `chrome-extension://${options.extensionId}`,
-      });
+      const socket = new WebSocket(
+        `ws://127.0.0.1:${options.port}`,
+        options.multiplexed ? [SESSION_PROTOCOL] : [],
+        {
+          origin: `chrome-extension://${options.extensionId}`,
+        },
+      );
       currentSocket = socket;
       socket.once('error', rejectOpen);
       socket.once('open', () => {
@@ -176,6 +185,7 @@ async function connectMockExtension(options: {
   return {
     hellos,
     closeCodes,
+    holding: () => !!holdRelease && !holdPromise,
     holdNextCall: () => {
       holdPromise = new Promise<void>((resolveHold) => {
         holdRelease = resolveHold;
@@ -266,7 +276,90 @@ describe('shared Gateway Hub', () => {
     }
   });
 
-  it('shares one Hub across concurrent AI agents, switches on demand when idle, and cleans up on last exit', async () => {
+  it('accepts parallel call scopes and correlates identical request IDs by owner', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agent-tabset-multi-'));
+    cleanupDirs.push(dir);
+    const configPath = join(dir, 'gateway.json');
+    const settings = {
+      extensionId: extensionA,
+      port: await freePort(),
+      secret: '2'.repeat(64),
+    };
+    await writeFile(configPath, JSON.stringify(settings), { mode: 0o600 });
+    const hub = await startGatewayHub(configPath, {
+      discoveryPort: await freePort(),
+      startupGraceMs: 0,
+    });
+    cleanupHubs.push(hub);
+    const [alpha, beta] = await Promise.all(
+      [0, 1].map(() =>
+        connectHubSession(configPath, { cliPath: '', allowSpawn: false }),
+      ),
+    );
+    if (!alpha || !beta) throw new Error('Missing clients');
+    cleanupClients.push(alpha, beta);
+    const ext = await connectMockExtension({ ...settings, multiplexed: true });
+    cleanupExtensions.push(ext);
+    await Promise.all([
+      alpha.connect({ type: 'codex' }),
+      beta.connect({ type: 'workbuddy' }),
+    ]);
+    await expect(
+      connectAndAuth(hub.descriptor, {
+        role: 'session',
+        connectionId: alpha.connectionId,
+      }),
+    ).rejects.toThrow();
+    // Frames already buffered when a session exits must not reopen that owner.
+    const connectionId = parse(ConnectionIdSchema, randomUUID());
+    const transient = await connectAndAuth(hub.descriptor, {
+      role: 'session',
+      connectionId,
+    });
+    const trailing = listRequest(connectionId);
+    const closed = new Promise<void>((resolve) => transient.onClose(resolve));
+    transient.socket.write(
+      '{"type":"bye"}\n' +
+        JSON.stringify({
+          type: 'request',
+          id: trailing.id,
+          client: { type: 'unknown' },
+          request: trailing,
+        }) +
+        '\n',
+    );
+    await closed;
+    await alpha.request(listRequest(alpha.connectionId));
+    expect(ext.hellos.map((hello) => hello.connectionId)).toEqual([
+      alpha.connectionId,
+    ]);
+    const signal = new AbortController().signal;
+    const a = await alpha.beginCall(signal);
+    const b = await beta.beginCall(signal);
+    const request = listRequest(alpha.connectionId);
+    const release = ext.holdNextCall();
+    const first = a.request(request, signal);
+    await expect.poll(() => ext.hellos.length).toBe(1);
+    // Wait for A's request to reach the held callback before issuing B.
+    await expect.poll(() => ext.holding()).toBe(true);
+    const second = await b.request(
+      { ...request, connectionId: beta.connectionId },
+      signal,
+    );
+    expect(second.connectionId).toBe(beta.connectionId);
+    b.close();
+    await beta.close();
+    release();
+    expect((await first).connectionId).toBe(alpha.connectionId);
+    a.close();
+    expect(ext.closeCodes).toEqual([]);
+    expect(ext.hellos.map((item) => item.clientType)).toEqual([
+      'codex',
+      'workbuddy',
+    ]);
+  });
+
+  it('switches on demand for legacy extensions and cleans up on last exit', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'agent-tabset-hub-'));
     cleanupDirs.push(dir);
     const configPath = join(dir, 'gateway.json');

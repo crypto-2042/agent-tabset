@@ -66,6 +66,34 @@ afterEach(() => {
 });
 
 describe('bridge reconnect', () => {
+  it.each([
+    { type: 'sessions.update', sessions: [] },
+    {
+      type: 'sessions.challenge',
+      nonce: '1'.repeat(64),
+      proof: '2'.repeat(64),
+    },
+  ])(
+    'rejects unauthenticated $type without granting browser access',
+    async (frame) => {
+      vi.stubGlobal('chrome', {
+        runtime: { id: profile.settings.extensionId },
+      });
+      vi.stubGlobal('WebSocket', FakeSocket);
+      const peer = bridge();
+      await peer.reconnect();
+      const socket = FakeSocket.instances[0];
+      if (!socket) throw new Error('Missing socket');
+      socket.open();
+      socket.receive(frame);
+      await vi.waitFor(() => expect(socket.readyState).toBe(3));
+      expect(peer.sessions).toBeUndefined();
+      expect(peer.identity()).toBeUndefined();
+      expect(socket.frames).toHaveLength(1);
+      await peer.close();
+    },
+  );
+
   it('retries a dropped socket without waiting for the alarm or a reload', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('chrome', { runtime: { id: profile.settings.extensionId } });

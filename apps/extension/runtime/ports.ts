@@ -27,10 +27,12 @@ export interface BrowserWorkspace {
     owner?: string,
   ): Promise<RuntimeTab>;
   close(tabId: number, expectedGroupId?: number): Promise<void>;
+  requiresActivation?(risk: AdapterRisk): Promise<boolean>;
   focus(
     tabId: number,
     expectedGroupId: number,
     reason: 'explicit' | AdapterRisk,
+    canActivate?: boolean,
   ): Promise<boolean | undefined>;
   watchOpenedTab(source: RuntimeTab): {
     next(): number | undefined;

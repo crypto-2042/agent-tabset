@@ -113,6 +113,78 @@ function environment() {
 }
 afterEach(() => vi.unstubAllGlobals());
 describe('scoped live bridge routing', () => {
+  it('isolates duplicate request IDs, cancellation and session exit on one socket', async () => {
+    environment();
+    const value = profile();
+    const lost: string[] = [];
+    const signals: AbortSignal[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const peer = new ExtensionBridge(
+      value,
+      {
+        handle: async (request, _client, signal) => {
+          signals.push(signal);
+          await gate;
+          return reply(request);
+        },
+      },
+      activity,
+      (owner) => {
+        lost.push(owner);
+        return Promise.resolve();
+      },
+    );
+    const socket = await connect(peer, value);
+    const second = parse(ConnectionIdSchema, crypto.randomUUID());
+    const nonce = parse(BridgeChallengeSchema, socket.frames[0]).nonce;
+    socket.receive({
+      protocolVersion: 2,
+      id: crypto.randomUUID(),
+      connectionId: second,
+      method: 'bridge.hello',
+      params: {
+        nonce,
+        client: { type: 'workbuddy' },
+        proof: createHmac('sha256', Buffer.from(settings.secret, 'hex'))
+          .update('gateway:' + second + ':' + nonce)
+          .digest('hex'),
+      },
+    });
+    await vi.waitFor(() => expect(peer.ownerIds).toHaveLength(2));
+    expect(peer.identity()).toBeUndefined();
+    const id = crypto.randomUUID();
+    for (const connectionId of [wireId, second])
+      socket.receive({
+        protocolVersion: 2,
+        id,
+        connectionId,
+        method: 'browser_task_list',
+        params: {},
+      });
+    expect(signals).toHaveLength(2);
+    socket.receive({
+      protocolVersion: 2,
+      type: 'cancel',
+      connectionId: wireId,
+      id,
+    });
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    socket.receive({ type: 'sessions.close', connectionId: wireId });
+    expect(lost).toEqual([await scopedConnectionId(value.id, wireId)]);
+    expect(peer.identity()?.client.type).toBe('workbuddy');
+    release();
+    await vi.waitFor(() => expect(socket.frames).toHaveLength(4));
+    expect(parse(RpcResponseSchema, socket.frames[3]).connectionId).toBe(
+      second,
+    );
+    expect(signals[1]?.aborted).toBe(false);
+    await peer.close();
+    expect(lost).toHaveLength(2);
+  });
+
   it('keeps identical wire IDs isolated and restores response correlation IDs', async () => {
     environment();
     const a = profile();

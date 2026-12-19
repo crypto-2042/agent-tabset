@@ -8,7 +8,7 @@ MCP client → stdio Gateway → shared local Hub → authenticated WebSocket
                                             native WebMCP or reviewed Adapter
 ```
 
-The [Gateway](apps/gateway/src) exposes 14 MCP tools. One handles local diagnostics and 13 operate on tasks or tabs. A single Hub shares the listener across local clients. Switching the active connection does not transfer task ownership.
+The [Gateway](apps/gateway/src) exposes 14 MCP tools. One handles local diagnostics and 13 operate on tasks or tabs. A single Hub multiplexes independently authenticated MCP sessions on one loopback WebSocket. The extension scopes each owner to its Gateway and routes requests and cancellation by connection and request ID. Provider work runs outside serialized state updates, with one operation per task and one activation slot.
 
 The [extension](apps/extension) owns browser state. Its worker validates the caller, current tab group, document and permissions. Discovery returns short-lived tool IDs. The popup previews capabilities, Settings manages global preferences, and the side panel projects task state. The separate review page handles adapter offers.
 

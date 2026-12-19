@@ -1,4 +1,4 @@
-import type { BridgeSettings } from '@agent-tabset/protocol';
+import { SESSION_PROTOCOL, type BridgeSettings } from '@agent-tabset/protocol';
 
 export const CHANNEL_OPEN = 1;
 export const CHANNEL_CLOSING = 2;
@@ -16,7 +16,10 @@ export function createBridgeChannel(
   settings: BridgeSettings,
 ): Promise<BridgeChannel> {
   // WebSocket callback arguments are ignored or reduced to untrusted data.
-  const socket = new WebSocket(`ws://127.0.0.1:${settings.port}`);
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${settings.port}`,
+    SESSION_PROTOCOL,
+  );
   const channel: BridgeChannel = {
     get readyState() {
       return socket.readyState;

@@ -35,6 +35,7 @@ import {
 } from './models.js';
 import {
   ConnectionIdSchema,
+  NonceSchema,
   JsonObjectSchema,
   JsonValueSchema,
   OriginSchema,
@@ -125,17 +126,47 @@ export const SessionStoreSchema = v.pipe(
   }),
 );
 export type SessionStore = v.InferOutput<typeof SessionStoreSchema>;
+const StatsSchema = v.strictObject({
+  requests: RuntimeIdSchema,
+  toolCalls: RuntimeIdSchema,
+  errors: RuntimeIdSchema,
+  lastResponseAt: v.exactOptional(TimestampSchema),
+});
+export const SESSION_PROTOCOL = 'agent-tabset.sessions.v2';
+export const SessionCloseSchema = v.strictObject({
+  type: v.literal('sessions.close'),
+  connectionId: ConnectionIdSchema,
+});
+export const SessionChallengeSchema = v.strictObject({
+  type: v.literal('sessions.challenge'),
+  nonce: NonceSchema,
+  proof: NonceSchema,
+});
+export const SessionProofSchema = v.strictObject({
+  type: v.literal('sessions.proof'),
+  proof: NonceSchema,
+});
+export const MAX_AGENT_SESSIONS = 256;
+const AgentSessionsSchema = v.pipe(
+  v.array(
+    v.strictObject({
+      number: RuntimeIdSchema,
+      type: ClientIdentitySchema.entries.type,
+      busy: v.boolean(),
+      stats: StatsSchema,
+    }),
+  ),
+  v.maxLength(MAX_AGENT_SESSIONS),
+);
+export type AgentSessions = v.InferOutput<typeof AgentSessionsSchema>;
+export const SessionUpdateSchema = v.strictObject({
+  type: v.literal('sessions.update'),
+  sessions: AgentSessionsSchema,
+});
 export const ActiveConnectionSchema = v.strictObject({
   connectionId: ConnectionIdSchema,
   client: ClientIdentitySchema,
-  stats: v.exactOptional(
-    v.strictObject({
-      requests: RuntimeIdSchema,
-      toolCalls: RuntimeIdSchema,
-      errors: RuntimeIdSchema,
-      lastResponseAt: v.exactOptional(TimestampSchema),
-    }),
-  ),
+  stats: v.exactOptional(StatsSchema),
 });
 export type ActiveConnection = v.InferOutput<typeof ActiveConnectionSchema>;
 export const GatewayConnectionSchema = v.strictObject({
@@ -150,6 +181,10 @@ export const GatewayConnectionSchema = v.strictObject({
     }),
   ),
   connection: v.exactOptional(ActiveConnectionSchema),
+  sessions: v.exactOptional(AgentSessionsSchema),
+  owners: v.exactOptional(
+    v.pipe(v.array(ConnectionIdSchema), v.maxLength(MAX_AGENT_SESSIONS)),
+  ),
 });
 export type GatewayConnection = v.InferOutput<typeof GatewayConnectionSchema>;
 export const TabActivationSchema = v.picklist([

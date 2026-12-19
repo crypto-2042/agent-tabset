@@ -6,6 +6,8 @@ Pairing connects a local agent to the browser. Chrome site grants allow direct c
 
 ## Runtime boundaries
 
+Multiple assistants may share the same paired socket. Each browser session proves its own connection ID against the socket challenge before dispatch. The Hub rejects duplicate live IDs and mismatched IPC requests. Cancellation and teardown are owner-scoped. Closing the shared socket cancels every owner on it. The online list cannot authorize a call. Exact host revocation invalidates cached tools, queued calls and in-flight calls for that host across ports. Work whose origin is still unknown is canceled conservatively. Wildcard or uncertain revocations invalidate all provider work. Chrome cookies, sign-ins and site grants are shared across tasks.
+
 The service worker owns authorization. Each browser action must match a Task owner and current tab membership. Discovery checks the document and grant. Invocation checks them again along with tool identity. Page text, tool results and client labels are untrusted. A timeout after dispatch can leave the outcome unknown. Verify with a read before considering another write.
 
 Only trusted extension views can request configuration changes. Only the side panel can delete a confirmed selection of finished tasks. The popup previews tools. A marketplace offer cannot install an adapter without review.

@@ -286,9 +286,7 @@ test('pins distinct deterministic IDs for the legacy fixture and dev-market, sha
     const cardA = defaultPanel.locator(`#task-${createdA.id}`);
     await expect(cardA).toContainText('Claude workspace');
 
-    // Without closing Claude, switch directly to Codex: the Hub hands off the extension
-    // connection via close code 4001, pauses Claude's unfinished task, and enforces strict
-    // owner isolation.
+    // Both owners stay authenticated. Codex cannot read or pause Claude's task.
     const createdB = parse(
       TaskResultSchema,
       await codex.call('browser_task_create', { title: 'Codex workspace' }),
@@ -297,9 +295,14 @@ test('pins distinct deterministic IDs for the legacy fixture and dev-market, sha
     expect(
       await codex.call('browser_task_get', { taskId: createdA.id }),
     ).toMatchObject({ code: 'TASK_NOT_OWNED' });
-    await expect(cardA).toContainText('Paused');
+    expect(
+      await codex.call('browser_task_pause', { taskId: createdA.id }),
+    ).toMatchObject({ code: 'TASK_NOT_OWNED' });
+    expect(
+      await claude.call('browser_task_get', { taskId: createdA.id }),
+    ).toMatchObject({ task: { state: { status: 'RUNNING' } } });
+    await expect(cardA).not.toContainText('Paused');
 
-    // Switch back to Claude seamlessly without closing Codex.
     await expect
       .poll(
         async () => JSON.stringify(await claude?.call('browser_task_list', {})),

@@ -27,7 +27,9 @@ before sending the new field to strict wire v2 parsers.
 
 Only Settings may request `gateway.diagnose`. The worker checks its pairing, socket and authenticated identity, reads User Scripts availability and verifies installed adapter integrity. The result contains the connection state, script availability and aggregate adapter counts. It neither initiates discovery nor sends a test operation through the Gateway.
 
-The panel's active connection can include `stats`. Each authenticated browser operation reply increments `requests` and updates `lastResponseAt` in Unix milliseconds. Replies to `browser_webmcp_call` increment `toolCalls`, including rejected calls. Error replies increment `errors`. The counters overlap. Handshakes, cancellation frames and Gateway-only diagnostics are excluded. Counters live in memory and reset on authentication. These fields are local to the extension panel and do not change the MCP or WebSocket contract.
+The WebSocket subprotocol `agent-tabset.sessions.v2` supports multiple independently authenticated connections and a read-only list before the first task. A v1 subscriber can still receive the list with legacy single-owner handoffs. After the extension challenge, the Hub sends `sessions.challenge` with a fresh nonce and proof. Both peers verify HMAC-SHA256 over `role:hubNonce:extensionNonce` with the pairing key, using separate roles `sessions.gateway` and `sessions.extension`. The extension responds with `sessions.proof`. Only then may the Hub send `sessions.update` snapshots of up to 256 live MCP sessions with a Hub-local number, client type, busy flag and counters. This exchange grants no browser authority and leaves `bridge.hello` and `browser_status` unchanged. The Hub counts validated browser replies per IPC session, including across assistant switches and extension reconnects. Session exit removes the row. No task IDs, raw client metadata or credentials are included.
+
+For older Gateways the panel falls back to active connection `stats`. Each authenticated browser operation reply increments `requests` and updates `lastResponseAt` in Unix milliseconds. Replies to `browser_webmcp_call` increment `toolCalls`, including rejected calls. Error replies increment `errors`. The counters overlap. Handshakes, cancellation frames and Gateway-only diagnostics are excluded. Legacy extension counters reset on authentication.
 
 ## Progressive discovery
 
@@ -64,7 +66,7 @@ version. An unavailable status channel returns a protocol error.
 Requests contain `protocolVersion: 2`, branded request `id`, `connectionId`,
 `method`, and required `params`. Declared object shapes reject extra fields.
 The gateway supplies identity from its MCP session, not client tool arguments.
-Client identity accepts `codebuddy`, `zcode` and `qoder` alongside `opencode`.
+Client identity accepts `workbuddy`, `codebuddy`, `zcode` and `qoder` alongside `opencode`.
 Upgrade the Gateway and extension together since older validators reject new client
 types. Client marks and workspace numbers are display metadata only.
 Task creation/listing are connection-scoped; all browser operations carry Task
@@ -127,12 +129,16 @@ indicates navigation; it is distinct from a tool's serialized `"null"` result.
    requires `Origin: chrome-extension://<configured-id>`.
 2. The extension sends `BridgeChallengeSchema`: a versioned `challenge` with a
    fresh 32-byte random nonce encoded as 64 lowercase hexadecimal characters.
-3. On the first agent request, the gateway sends `bridge.hello` with the nonce,
+3. On each session's first agent request, the gateway sends `bridge.hello` with the nonce,
    client metadata, and HMAC-SHA-256 over `gateway:<connectionId>:<nonce>`.
 4. The extension checks the fresh challenge and proof before accepting commands.
    It responds with its identity/version and an HMAC over the distinct
    `extension:<connectionId>:<nonce>` label.
-5. The gateway verifies the response and binds that socket to the connection.
+5. The gateway verifies the response and binds that connection ID to the socket.
+
+With `agent-tabset.sessions.v2`, each live connection has its own hello and owner. Requests, responses and cancellation use the pair of connection ID and request ID. The Hub ignores buffered frames following a session's `bye`. A `sessions.close` frame carries the departing wire `connectionId` and retires only that owner. Socket loss retires all owners. Without multiplexing, the Hub retains exclusive call scopes and the idle handoff via close code 4001.
+
+The extension applies request quotas per scoped owner and globally. Within each task, provider operations and agent focus requests run in arrival order. Distinct tasks may overlap. Explicit agent focus and calls requiring tab activation share one foreground slot. Queue admission checks ownership, and dispatch and commit retain independent authorization checks. Chrome state changes remain serialized. A control action from one MCP session cannot cancel a different owner's work.
 
 The shared secret is 32 random bytes, encoded as hex, stored in a mode-0600
 Gateway config and trusted extension storage. It never crosses the bridge.

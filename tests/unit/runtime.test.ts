@@ -1,4 +1,3 @@
-import type { GatewayId } from '../../packages/domain/src/index.js';
 import type { TraceEvent } from '../../packages/protocol/src/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -8,6 +7,8 @@ import {
   ToolListResultSchema,
   RuntimeFailure,
   ConnectionIdSchema,
+  GatewayIdSchema,
+  scopedConnectionId,
 } from '../../packages/protocol/src/index.js';
 import type {
   ClientIdentity,
@@ -136,7 +137,6 @@ function setup() {
     method: McpMethod,
     params: unknown,
     connectionId = owner,
-    gatewayId?: GatewayId,
     deadlineAt?: number,
   ) =>
     runtime.handle(
@@ -150,7 +150,6 @@ function setup() {
       }),
       client,
       new AbortController().signal,
-      gatewayId,
     );
   return {
     store,
@@ -948,7 +947,7 @@ describe('concurrent provider transactions', () => {
     return { ...env, a, b, tool };
   }
 
-  it('serializes read-only calls across tasks without selecting tabs', async () => {
+  it('runs different owners’ read-only calls in parallel without selecting tabs', async () => {
     const env = await pair();
     const tools = [...env.tool(env.a, 1), ...env.tool(env.b, 2)];
     const [firstTool, secondTool] = tools;
@@ -982,14 +981,72 @@ describe('concurrent provider transactions', () => {
       },
       other,
     );
-    // An ordinary request can still complete while the second call is queued.
-    await env.call('browser_task_list', {}, other);
-    expect(execute).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    expect(await second).toMatchObject({ status: 'success' });
     expect(env.browser.focused).toBeUndefined();
     release();
     expect(await first).toMatchObject({ status: 'success' });
-    expect(await second).toMatchObject({ status: 'success' });
     expect(env.browser.focused).toBeUndefined();
+  });
+
+  it('cancels only calls on a revoked host and drops their cached tools across ports', async () => {
+    const env = await pair();
+    const first = env.tool(env.a, 1)[0];
+    const second = env.tool(env.b, 2)[0];
+    if (!first || !second || !env.browser.live[1])
+      throw new Error('Missing tools');
+    env.browser.live[1].url = 'https://sibling.test/b';
+    env.store.session.tools = [
+      first,
+      { ...second, origin: 'https://sibling.test' },
+    ];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const signals = new Map<number, AbortSignal>();
+    env.webmcp.execute = async (tab, _tool, _args, signal) => {
+      signals.set(tab.tabId, signal);
+      await gate;
+      return { status: 'completed', value: true };
+    };
+    const calls = env.store.session.tools.map((tool) =>
+      env.call(
+        'browser_webmcp_call',
+        {
+          taskId: tool.taskId,
+          tabId: tool.tabId,
+          toolId: tool.id,
+          arguments: {},
+        },
+        tool.tabId === 1 ? owner : other,
+      ),
+    );
+    await vi.waitFor(() => expect(signals.size).toBe(2));
+    const queued = env.call(
+      'browser_webmcp_call',
+      {
+        taskId: env.b.id,
+        tabId: 2,
+        toolId: second.id,
+        arguments: {},
+      },
+      other,
+    );
+    // Wait until the second owner's next read has entered the task queue.
+    await env.call('browser_task_list', {}, other);
+    await env.runtime.permissionsRemoved(['https://example.test:8443/*']);
+    expect(signals.get(1)?.aborted).toBe(true);
+    expect(signals.get(2)?.aborted).toBe(false);
+    release();
+    expect(await Promise.all(calls)).toMatchObject([
+      { error: { code: 'HOST_PERMISSION_REQUIRED' } },
+      { status: 'success' },
+    ]);
+    expect(await queued).toMatchObject({ status: 'success' });
+    expect(env.store.session.tools.map((t) => t.id)).toEqual([second.id]);
+    await env.runtime.permissionsRemoved(['https://*/*']);
+    expect(env.store.session.tools).toEqual([]);
   });
 
   it('preserves successful callbacks on log failure and prevents retry advice on ambiguous failure', async () => {
@@ -1427,6 +1484,66 @@ describe('concurrent provider transactions', () => {
       await env.call('browser_webmcp_discover', { taskId: env.a.id, tabId: 1 }),
     ).toMatchObject({ status: 'error' });
     expect(env.store.session.tools.map((tool) => tool.tabId)).toEqual([2]);
+  });
+
+  it('keeps capacity for a second owner sharing the same Gateway', async () => {
+    const env = await pair();
+    const gateway = parse(GatewayIdSchema, crypto.randomUUID());
+    const first = await scopedConnectionId(
+      gateway,
+      parse(ConnectionIdSchema, owner),
+    );
+    const second = await scopedConnectionId(
+      gateway,
+      parse(ConnectionIdSchema, other),
+    );
+    const pending = Array.from({ length: 32 }, () =>
+      env.call('browser_task_list', {}, first),
+    );
+    const sibling = env.call('browser_task_list', {}, second);
+    await Promise.all(pending);
+    expect(await sibling).toMatchObject({
+      status: 'success',
+      result: { tasks: [] },
+    });
+  });
+
+  it('queues explicit agent focus behind a foreground provider and rechecks membership', async () => {
+    const env = await pair();
+    const tool = env.tool(env.a, 1)[0];
+    if (!tool) throw new Error('Missing tool');
+    env.store.session.tools = [
+      { ...tool, annotations: { readOnlyHint: false } },
+    ];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const execute = vi
+      .spyOn(env.webmcp, 'execute')
+      .mockImplementation(async () => {
+        await held;
+        return { status: 'completed', value: true };
+      });
+    const first = env.call('browser_webmcp_call', {
+      taskId: env.a.id,
+      tabId: 1,
+      toolId: tool.id,
+      arguments: {},
+    });
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    const focus = env.call(
+      'browser_tab_focus',
+      { taskId: env.b.id, tabId: 2 },
+      other,
+    );
+    await env.call('browser_task_list', {}, other);
+    const selected = env.browser.focused;
+    env.browser.live = env.browser.live.filter((tab) => tab.tabId !== 2);
+    release();
+    expect(await first).toMatchObject({ status: 'success' });
+    expect(selected).toBe(1);
+    expect(await focus).toMatchObject({ status: 'error' });
   });
 
   it('bounds ordinary peer admission while retaining capacity for a stop command', async () => {

@@ -34,6 +34,35 @@ describe('bounded provider scheduling', () => {
     await Promise.all([first, next]);
     expect(started).toEqual(['a1', 'b', 'a2']);
   });
+  it('does not let background work overtake a foreground job of the same task', async () => {
+    const scheduler = new ProviderScheduler();
+    const gateA = gate();
+    const signal = new AbortController().signal;
+    const order: string[] = [];
+    const first = scheduler.run('a', 'one', signal, () => gateA.promise, true);
+    const write = scheduler.run(
+      'b',
+      'two',
+      signal,
+      () => {
+        order.push('write');
+        return Promise.resolve();
+      },
+      true,
+    );
+    const read = scheduler.run('b', 'two', signal, () => {
+      order.push('read');
+      return Promise.resolve();
+    });
+    await scheduler.run('b', 'three', signal, () => {
+      order.push('other');
+      return Promise.resolve();
+    });
+    gateA.release();
+    await Promise.all([first, write, read]);
+    expect(order).toEqual(['other', 'write', 'read']);
+  });
+
   it('bounds a peer and bypasses its blocked jobs for another peer', async () => {
     const scheduler = new ProviderScheduler();
     const blocked = gate();

@@ -415,6 +415,25 @@ describe('client identity resolution', () => {
     }
   });
 
+  it('distinguishes WorkBuddy from its embedded CodeBuddy client', () => {
+    expect(resolveClientIdentity({ name: 'WorkBuddy' }, {}).type).toBe(
+      'workbuddy',
+    );
+    expect(
+      resolveClientIdentity({ name: 'codebuddy', title: 'Work Buddy' }, {})
+        .type,
+    ).toBe('workbuddy');
+    expect(
+      resolveClientIdentity(
+        { name: 'CodeBuddy' },
+        {
+          AGENT_TABSET_CLIENT: 'workbuddy',
+          CODEBUDDY_SERVICE_PROXY_URL: 'local',
+        },
+      ).type,
+    ).toBe('workbuddy');
+  });
+
   it('identifies CodeBuddy when it uses the MCP server name as its own', () => {
     expect(
       resolveClientIdentity(

@@ -21,6 +21,7 @@ export type AgentKind =
   | 'zed'
   | 'opencode'
   | 'codebuddy'
+  | 'workbuddy'
   | 'zcode'
   | 'qoder'
   | 'aider'
@@ -51,6 +52,7 @@ const TYPE_TO_KIND: Record<ClientType, AgentKind> = {
   zed: 'zed',
   opencode: 'opencode',
   codebuddy: 'codebuddy',
+  workbuddy: 'workbuddy',
   zcode: 'zcode',
   qoder: 'qoder',
   aider: 'aider',
@@ -82,6 +84,7 @@ const LABELS: Record<Exclude<AgentKind, 'unknown'>, string> = {
   zed: 'Zed',
   opencode: 'OpenCode',
   codebuddy: 'CodeBuddy',
+  workbuddy: 'WorkBuddy',
   zcode: 'ZCode',
   qoder: 'Qoder',
   aider: 'Aider',
@@ -119,6 +122,7 @@ export function agentKind(task: TaskDto): AgentKind {
 
 const ASSETS = {
   codebuddy: 'agent-icons/codebuddy.svg',
+  workbuddy: 'agent-icons/workbuddy.png',
   zcode: 'agent-icons/zcode.png',
   qoder: 'agent-icons/qoder.svg',
   claude: 'agent-icons/claude.png',
@@ -153,6 +157,7 @@ function VectorGlyph({ children }: { children: ComponentChildren }) {
 export function AgentIcon({ kind }: { kind: AgentKind }) {
   switch (kind) {
     case 'codebuddy':
+    case 'workbuddy':
     case 'zcode':
     case 'qoder':
     case 'claude':

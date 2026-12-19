@@ -61,6 +61,7 @@ async function singleGateway() {
     },
   );
   let first: TestMcpClient | undefined;
+  let buddy: TestMcpClient | undefined;
   let second: TestMcpClient | undefined;
   try {
     verifyTestBrowser(context);
@@ -276,7 +277,7 @@ async function singleGateway() {
     await expect(
       gatewayCard.getByText('Connected to Claude Code'),
     ).toBeVisible();
-    const stats = gatewayCard.getByLabel('This connection');
+    const stats = gatewayCard.getByLabel('Claude Code #1');
     await expect(stats.locator('dd').nth(1)).toHaveText('2');
     await expect(stats.locator('dd').last()).not.toHaveText('0');
     const before = Number(await stats.locator('dd').first().innerText());
@@ -289,6 +290,50 @@ async function singleGateway() {
     await expect(stats.locator('dd').first()).toHaveText(String(before));
     await b.call('browser_task_list', {});
     await expect(stats.locator('dd').first()).toHaveText(String(before + 1));
+    buddy = new TestMcpClient(fileB, 'workbuddy');
+    await buddy.initialize('CodeBuddy');
+    const buddyStats = gatewayCard.getByLabel('WorkBuddy #2');
+    await expect(buddyStats.locator('dd').first()).toHaveText('0');
+    await expect(
+      buddyStats.locator('[data-agent="workbuddy"] img'),
+    ).toHaveJSProperty('naturalWidth', 128);
+    await expect(buddyStats).toContainText('Idle');
+    await buddy.call('browser_status', {});
+    await expect(
+      gatewayCard.getByText('Connected to Claude Code'),
+    ).toBeVisible();
+    const buddyTask = parse(
+      TaskResultSchema,
+      await buddy.call('browser_task_create', { title: 'WorkBuddy task' }),
+    ).task;
+    expect(buddyTask.owner.client.type).toBe('workbuddy');
+    await expect(
+      panel.locator(`#task-${buddyTask.id} [data-agent="workbuddy"] img`),
+    ).toHaveAttribute('src', /workbuddy\.png$/);
+    await expect(buddyStats.locator('dd').first()).toHaveText('1');
+    await expect(stats.locator('dd').first()).toHaveText(String(before + 1));
+    await expect(gatewayCard.getByText('Gateway connected')).toBeVisible();
+    expect((await snapshot()).connections[0]?.owners).toEqual(
+      expect.arrayContaining([
+        taskB.owner.connectionId,
+        buddyTask.owner.connectionId,
+      ]),
+    );
+    await expect(panel.locator('#task-' + taskB.id)).toContainText('RUNNING');
+    await gatewayCard.screenshot({
+      path: test.info().outputPath('online-agents.png'),
+    });
+    await b.call('browser_task_list', {});
+    await expect(stats.locator('dd').first()).toHaveText(String(before + 2));
+    await expect(buddyStats.locator('dd').first()).toHaveText('1');
+    await buddy.close();
+    await expect(buddyStats).toHaveCount(0);
+    await expect(
+      gatewayCard.getByText('Connected to Claude Code'),
+    ).toBeVisible();
+    expect(
+      await b.call('browser_task_get', { taskId: taskB.id }),
+    ).toMatchObject({ task: { state: { status: 'RUNNING' } } });
     await closeSettings(panel);
     // The derived owner survives a worker restart; the replaced one stays gone.
     const debug = await context.newCDPSession(panel);
@@ -373,6 +418,7 @@ async function singleGateway() {
     await expect(cardA).toContainText('Pages');
     await debug.detach();
   } finally {
+    await buddy?.close();
     await first?.close();
     await second?.close();
     await context.close();

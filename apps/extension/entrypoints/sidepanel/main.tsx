@@ -349,6 +349,8 @@ function Panel() {
           lastActivityByTask.set(event.taskId, event.timestamp);
       }
       for (const peer of snapshot.connections) {
+        for (const id of peer.owners ?? [])
+          connectionStatusById.set(id, peer.status);
         if (peer.connection)
           connectionStatusById.set(peer.connection.connectionId, peer.status);
       }

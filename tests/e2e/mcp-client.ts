@@ -15,7 +15,7 @@ export class TestMcpClient {
     }
   >();
   stderr = '';
-  constructor(config: string, pluginClient?: 'codebuddy') {
+  constructor(config: string, pluginClient?: 'codebuddy' | 'workbuddy') {
     this.child = spawn(process.execPath, ['apps/gateway/dist/cli.js'], {
       env: {
         ...process.env,
@@ -89,7 +89,10 @@ export class TestMcpClient {
         '\n',
     );
   }
-  async call(method: McpMethod, params: unknown): Promise<unknown> {
+  async call(
+    method: McpMethod | 'browser_status',
+    params: unknown,
+  ): Promise<unknown> {
     const response = parse(
       JsonObjectSchema,
       await this.request('tools/call', { name: method, arguments: params }),

@@ -13,17 +13,14 @@ import {
   requireTaskOwner,
   transitionTask,
 } from '@agent-tabset/domain';
-import type {
-  TaskControlAction,
-  GatewayId,
-  PauseReason,
-} from '@agent-tabset/domain';
+import type { TaskControlAction, PauseReason } from '@agent-tabset/domain';
 import {
   parse,
   protocolError,
   RpcResponseSchema,
   RuntimeFailure,
   safeError,
+  toolRisk,
   TaskIdSchema,
   MAX_LIST_ITEMS,
 } from '@agent-tabset/protocol';
@@ -68,11 +65,11 @@ export class TaskRuntime {
   private readonly pending = new Set<{
     taskId?: TaskId;
     owner: ConnectionId;
-    peer: string;
     control: boolean;
     controller: AbortController;
     tabId?: number;
     provider: boolean;
+    origin: string | undefined;
     call: boolean;
   }>();
 
@@ -435,19 +432,42 @@ export class TaskRuntime {
     this.queue = next.catch(() => {});
     return next;
   }
+  permissionsRemoved(patterns: string[]): Promise<void> {
+    // Chrome host grants cover every port. Unknown and wildcard removals invalidate all.
+    const hosts = new Set<string>();
+    for (const pattern of patterns) {
+      const origin = safeOrigin(pattern);
+      if (
+        !origin ||
+        pattern.indexOf('*') !== pattern.length - 1 ||
+        !pattern.endsWith('/*')
+      )
+        return this.control(
+          () => Promise.resolve(),
+          'HOST_PERMISSION_REQUIRED',
+        );
+      hosts.add(new URL(origin).hostname);
+    }
+    return this.control(
+      () => Promise.resolve(),
+      'HOST_PERMISSION_REQUIRED',
+      (origin) => hosts.has(new URL(origin).hostname),
+    );
+  }
   control(
     action: () => Promise<void>,
     cancellation: ErrorCode = 'REQUEST_CANCELLED',
+    affected: (origin: string) => boolean = () => true,
   ): Promise<void> {
     for (const ticket of this.pending)
-      if (ticket.provider)
+      if (ticket.provider && (!ticket.origin || affected(ticket.origin)))
         ticket.controller.abort(new RuntimeFailure(cancellation));
     return this.serial(async () => {
       try {
         await action();
       } finally {
         const session = await this.repository.loadSession();
-        session.tools = [];
+        session.tools = session.tools.filter((tool) => !affected(tool.origin));
         await this.repository.saveSession(session);
       }
     });
@@ -489,7 +509,6 @@ export class TaskRuntime {
     request: RpcRequest,
     client: ClientIdentity,
     signal: AbortSignal,
-    gatewayId?: GatewayId,
   ): Promise<RpcResponse> {
     const isControl =
       request.method === 'browser_task_pause' ||
@@ -498,7 +517,6 @@ export class TaskRuntime {
     const provider =
       request.method === 'browser_webmcp_discover' ||
       request.method === 'browser_webmcp_call';
-    const peer = gatewayId ?? request.connectionId;
     const taskId =
       'taskId' in request.params ? request.params.taskId : undefined;
     const sameKind = [...this.pending].filter(
@@ -507,7 +525,8 @@ export class TaskRuntime {
     const overflow =
       sameKind.length >=
         (isControl ? RUNTIME_LIMITS.controls : RUNTIME_LIMITS.outstanding) ||
-      sameKind.filter((ticket) => ticket.peer === peer).length >=
+      sameKind.filter((ticket) => ticket.owner === request.connectionId)
+        .length >=
         (isControl ? RUNTIME_LIMITS.controlsPerPeer : RUNTIME_LIMITS.perPeer) ||
       (!isControl &&
         taskId !== undefined &&
@@ -531,9 +550,9 @@ export class TaskRuntime {
     if (isControl && request.method !== 'browser_task_resume')
       this.cancelTask(request.params.taskId, request.connectionId);
     const ticket = {
+      origin: undefined as string | undefined,
       ...(taskId ? { taskId } : {}),
       owner: request.connectionId,
-      peer,
       control: isControl,
       controller: new AbortController(),
       provider,
@@ -558,13 +577,16 @@ export class TaskRuntime {
     ]);
     const clearProgress = () => this.clearProgress(request);
     executionSignal.addEventListener('abort', clearProgress, { once: true });
+    let foreground = false;
     const execute = async () => {
       if (Date.now() >= deadlineAt) throw new RuntimeFailure('REQUEST_TIMEOUT');
       if (executionSignal.aborted) throw cancellationError(executionSignal);
       const prepared = await this.serial(() =>
         this.dispatch(request, client, executionSignal, deadlineAt),
       );
-      return prepared instanceof DeferredProvider ? prepared.run() : prepared;
+      if (!(prepared instanceof DeferredProvider)) return prepared;
+      ticket.origin = prepared.origin;
+      return prepared.run(foreground);
     };
     return (async () => {
       const envelope = {
@@ -575,9 +597,9 @@ export class TaskRuntime {
       };
       try {
         let result: unknown;
-        if (provider) {
-          // Ownership precedes provider queue admission.
-          await this.serial(async () => {
+        if (provider || request.method === 'browser_tab_focus') {
+          // Ownership precedes queue admission.
+          foreground = await this.serial(async () => {
             if (executionSignal.aborted)
               throw cancellationError(executionSignal);
             const task = (await this.repository.loadTasks()).find(
@@ -587,13 +609,27 @@ export class TaskRuntime {
               task ? domain(task) : undefined,
               request.connectionId,
             );
+            if (request.method === 'browser_tab_focus') return true;
+            if (request.method !== 'browser_webmcp_call') return false;
+            const { taskId, tabId, toolId } = request.params;
+            const tool = (await this.repository.loadSession()).tools.find(
+              (item) =>
+                item.taskId === taskId &&
+                item.tabId === tabId &&
+                item.id === toolId,
+            );
+            if (!tool) return true;
+            // Scope revocation while queued. Dispatch still revalidates the live tab and grant.
+            ticket.origin = tool.origin;
+            const risk = toolRisk(tool);
+            return this.browser.requiresActivation?.(risk) ?? risk !== 'READ';
           });
           result = await this.scheduler.run(
-            peer,
+            request.connectionId,
             request.params.taskId,
             executionSignal,
             execute,
-            request.method === 'browser_webmcp_call',
+            foreground,
           );
         } else result = await execute();
         if (executionSignal.aborted) throw cancellationError(executionSignal);

@@ -226,7 +226,7 @@ export class TaskWorkspace {
     live: WorkspaceState['live'],
     tabId: number,
     signal: AbortSignal,
-    risk: AdapterRisk,
+    risk: AdapterRisk | undefined,
   ) {
     if (signal.aborted) return undefined;
     const existing = session.tabs.find((member) => member.tabId === tabId);
@@ -234,7 +234,8 @@ export class TaskWorkspace {
       // Reconciliation may already have adopted the tab while the provider ran.
       if (existing.taskId !== task.id || existing.membership !== 'attached')
         return undefined;
-      await this.browser.focus(tabId, existing.groupId, risk).catch(() => {});
+      if (risk)
+        await this.browser.focus(tabId, existing.groupId, risk).catch(() => {});
       const current = live.get(tabId);
       return {
         taskId: task.id,
@@ -246,7 +247,7 @@ export class TaskWorkspace {
     const tab = await this.attach(task, session, source, tabId, signal);
     if (!tab) return undefined;
     await this.repository.saveSession(session);
-    if (!signal.aborted)
+    if (risk && !signal.aborted)
       await this.browser.focus(tabId, tab.groupId, risk).catch(() => {});
     await this.recordOpened(task, tab);
     return { taskId: task.id, tabId, ...(tab.url ? { url: tab.url } : {}) };

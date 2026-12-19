@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Socket } from 'node:net';
 import {
+  MAX_AGENT_SESSIONS,
   NonceSchema,
   PAIRING_DISCOVERY_PORT,
   parse,
@@ -11,6 +12,7 @@ import {
   safeError,
 } from '@agent-tabset/protocol';
 import type {
+  AgentSessions,
   BridgeSettings,
   ConnectionId,
   RequestId,
@@ -61,6 +63,7 @@ interface SessionState {
   readonly socket: Socket;
   readonly inFlight: Map<RequestId, AbortController>;
   readonly calls: Set<RequestId>;
+  readonly agent: AgentSessions[number];
 }
 
 export async function startGatewayHub(
@@ -121,6 +124,15 @@ export async function startGatewayHub(
 
   const token = randomBytes(32).toString('hex');
   const sessions = new Map<Socket, SessionState>();
+  let sessionNumber = 0;
+  const publishSessions = () => {
+    bridge.updateSessions(
+      [...sessions.values()].map(({ agent, calls, inFlight }) => ({
+        ...agent,
+        busy: calls.size > 0 || inFlight.size > 0,
+      })),
+    );
+  };
   const sockets = new Set<Socket>();
   const drainWaiters = new Set<() => void>();
   let draining = false;
@@ -139,6 +151,7 @@ export async function startGatewayHub(
   };
 
   const otherSessionIsBusy = (session: SessionState): boolean =>
+    !bridge.multiplexed &&
     [...sessions.values()].some(
       (peer) =>
         peer !== session && (peer.calls.size > 0 || peer.inFlight.size > 0),
@@ -280,6 +293,7 @@ export async function startGatewayHub(
       return;
     }
     sessions.delete(socket);
+    publishSessions();
     for (const controller of session.inFlight.values()) controller.abort();
     session.inFlight.clear();
     notifyIfDrained();
@@ -302,7 +316,6 @@ export async function startGatewayHub(
     sockets.add(socket);
     let allowUpgrade = false;
     let role: 'session' | 'admin' | undefined;
-    let session: SessionState | undefined;
 
     const authTimer = setTimeout(() => {
       if (!role) socket.destroy();
@@ -315,13 +328,14 @@ export async function startGatewayHub(
     socket.on('close', () => {
       clearTimeout(authTimer);
       sockets.delete(socket);
-      if (session) detachSession(socket, false);
+      detachSession(socket, false);
     });
 
     attachLineReader(
       socket,
       MAX_HUB_FRAME_BYTES,
       (raw) => {
+        if (closing || socket.writableEnded) return;
         const message = parseHubClientMessage(raw);
         if (!message) {
           socket.destroy();
@@ -343,7 +357,14 @@ export async function startGatewayHub(
           clearTimeout(authTimer);
           role = message.role;
           if (message.role === 'session') {
-            if (draining) {
+            const id = message.connectionId;
+            if (
+              draining ||
+              sessions.size >= MAX_AGENT_SESSIONS ||
+              [...sessions.values()].some(
+                (peer) => peer.connectionId.toLowerCase() === id.toLowerCase(),
+              )
+            ) {
               socket.destroy();
               return;
             }
@@ -351,13 +372,20 @@ export async function startGatewayHub(
               clearTimeout(startupTimer);
               startupTimer = undefined;
             }
-            session = {
+            const session: SessionState = {
               connectionId: message.connectionId,
               socket,
               inFlight: new Map(),
               calls: new Set(),
+              agent: {
+                number: ++sessionNumber,
+                type: 'unknown',
+                busy: false,
+                stats: { requests: 0, toolCalls: 0, errors: 0 },
+              },
             };
             sessions.set(socket, session);
+            publishSessions();
           }
           const version =
             message.role === 'admin' ? message.clientVersion : undefined;
@@ -427,7 +455,7 @@ export async function startGatewayHub(
         }
 
         // Session messages.
-        const currentSession = session;
+        const currentSession = sessions.get(socket);
         if (!currentSession) {
           socket.destroy();
           return;
@@ -438,6 +466,7 @@ export async function startGatewayHub(
         }
         if (message.type === 'end_call') {
           currentSession.calls.delete(message.id);
+          publishSessions();
           notifyIfDrained();
           return;
         }
@@ -458,6 +487,7 @@ export async function startGatewayHub(
             });
           } else {
             currentSession.calls.add(message.id);
+            publishSessions();
             writeHubMessage(socket, { type: 'call_ok', id: message.id });
           }
           return;
@@ -480,6 +510,10 @@ export async function startGatewayHub(
           return;
         }
         if (message.type === 'connect') {
+          if (currentSession.agent.type !== message.client.type) {
+            currentSession.agent.type = message.client.type;
+            publishSessions();
+          }
           void bridge.connect(message.client).then(
             () => {
               const extensionVersion = bridge.extensionVersion();
@@ -502,6 +536,7 @@ export async function startGatewayHub(
         if (message.type === 'request') {
           // A session may never act under another session's connectionId.
           if (
+            message.id !== message.request.id ||
             message.request.connectionId !== currentSession.connectionId ||
             currentSession.inFlight.has(message.id) ||
             (message.scopeId !== undefined &&
@@ -524,10 +559,18 @@ export async function startGatewayHub(
           }
           const controller = new AbortController();
           currentSession.inFlight.set(message.id, controller);
+          currentSession.agent.type = message.client.type;
+          if (!currentSession.calls.size) publishSessions();
           void bridge
             .request(message.request, controller.signal, message.client)
             .then(
               (response) => {
+                const stats = currentSession.agent.stats;
+                stats.requests++;
+                if (response.method === 'browser_webmcp_call')
+                  stats.toolCalls++;
+                if (response.status === 'error') stats.errors++;
+                stats.lastResponseAt = Date.now();
                 const extensionVersion = bridge.extensionVersion();
                 writeHubMessage(socket, {
                   type: 'response',
@@ -549,6 +592,7 @@ export async function startGatewayHub(
             .finally(() => {
               if (currentSession.inFlight.get(message.id) === controller) {
                 currentSession.inFlight.delete(message.id);
+                publishSessions();
               }
               notifyIfDrained();
             });

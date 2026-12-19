@@ -327,14 +327,9 @@ export default defineBackground(() => {
       new ExtensionBridge(
         profile,
         {
-          handle: async (request, client, signal, gatewayId) => {
+          handle: async (request, client, signal) => {
             await ready;
-            const response = await runtime.handle(
-              request,
-              client,
-              signal,
-              gatewayId,
-            );
+            const response = await runtime.handle(request, client, signal);
             if (
               response.status === 'error' &&
               response.error.code === 'ADAPTER_INTEGRITY_FAILED'
@@ -680,11 +675,9 @@ export default defineBackground(() => {
     notifications.dirty('live');
     refreshRuntimeAttention();
     if (!permissions.origins?.length) return;
-    void runtime
-      .control(async () => {}, 'HOST_PERMISSION_REQUIRED')
-      .catch(() => {
-        bridge.status = 'error';
-      });
+    void runtime.permissionsRemoved(permissions.origins).catch(() => {
+      bridge.status = 'error';
+    });
   });
   const invalidateWorkspace = () => {
     liveReader.invalidate();

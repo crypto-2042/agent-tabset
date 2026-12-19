@@ -205,6 +205,12 @@ export function resolveClientIdentity(
 ): ClientIdentity {
   let type = inferClientType(info?.name);
   if (type === 'unknown') type = inferClientType(info?.title);
+  // WorkBuddy may advertise its embedded CodeBuddy client.
+  if (
+    env['AGENT_TABSET_CLIENT'] === 'workbuddy' ||
+    inferClientType(info?.title) === 'workbuddy'
+  )
+    type = 'workbuddy';
   if (type === 'unknown') type = inferClientTypeFromEnv(env);
 
   const rawName = firstNonEmpty(info?.name, info?.title)?.slice(0, 120);
@@ -303,11 +309,23 @@ export function createGatewayServer(
       await sleep(Math.min(DISCOVERY_RETRY_INTERVAL_MS, remaining), signal);
     }
   };
-  server.setRequestHandler('tools/list', () => listToolsResult());
+  const announce = (info: RawClientInfo | undefined) => {
+    // The Hub records identity even before Chrome pairs. Discovery stays available offline.
+    void transport.connect(resolveClientIdentity(info, env)).catch(() => {});
+  };
+  server.oninitialized = () => announce(server.getClientVersion());
+  server.setRequestHandler('tools/list', (_request, context) => {
+    announce(
+      envelopeClientInfo(context.mcpReq.envelope) ?? server.getClientVersion(),
+    );
+    return listToolsResult();
+  });
   server.setRequestHandler('tools/call', async (request, context) => {
     if (request.params.name === 'browser_status') {
       if (Object.keys(request.params.arguments ?? {}).length)
         return toolResult(protocolError('INVALID_ARGUMENT'), true);
+      const info = envelopeClientInfo(context.mcpReq.envelope);
+      if (info) announce(info);
       try {
         if (!transport.status) throw new RuntimeFailure('GATEWAY_DISCONNECTED');
         const info = await transport.status();
