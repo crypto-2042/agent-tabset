@@ -36,7 +36,11 @@ const context: unknown = available(manager)
     }
   : Reflect.get(document, 'modelContext');
 const status = document.getElementById('status');
-const page = location.pathname;
+const base = new URL('./', location.href).href;
+const demo = location.pathname.startsWith('/playground/');
+const page = demo
+  ? location.pathname.slice('/playground'.length)
+  : location.pathname;
 const heading = document.getElementById('heading');
 
 interface Order {
@@ -92,26 +96,27 @@ function registerRoot(): void {
     annotations: { readOnlyHint: true },
     execute: () => ({ value }),
   });
-  context.registerTool({
-    name: 'wait_for_release',
-    description: 'Wait at a bounded test barrier.',
-    inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true },
-    execute: () =>
-      new Promise((resolve, reject) => {
-        document.documentElement.dataset.nativeWaiting = 'yes';
-        const deadline = Date.now() + 8000;
-        const timer = setInterval(() => {
-          if (document.documentElement.dataset.nativeRelease === 'yes') {
-            clearInterval(timer);
-            resolve({ value });
-          } else if (Date.now() >= deadline) {
-            clearInterval(timer);
-            reject(new Error('Fixture barrier expired'));
-          }
-        }, 10);
-      }),
-  });
+  if (!demo)
+    context.registerTool({
+      name: 'wait_for_release',
+      description: 'Wait at a bounded test barrier.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true },
+      execute: () =>
+        new Promise((resolve, reject) => {
+          document.documentElement.dataset.nativeWaiting = 'yes';
+          const deadline = Date.now() + 8000;
+          const timer = setInterval(() => {
+            if (document.documentElement.dataset.nativeRelease === 'yes') {
+              clearInterval(timer);
+              resolve({ value });
+            } else if (Date.now() >= deadline) {
+              clearInterval(timer);
+              reject(new Error('Fixture barrier expired'));
+            }
+          }, 10);
+        }),
+    });
   context.registerTool({
     name: 'write_value',
     description: 'Change the fixture value.',
@@ -137,18 +142,20 @@ function registerRoot(): void {
       return { value };
     },
   });
-  context.registerTool({
-    name: 'dangerous_action',
-    description: 'A consequential fixture action that must never auto-execute.',
-    inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true, consequentialHint: true },
-    execute: () => {
-      value = -1;
-      const output = document.getElementById('value');
-      if (output) output.textContent = String(value);
-      return { value };
-    },
-  });
+  if (!demo)
+    context.registerTool({
+      name: 'dangerous_action',
+      description:
+        'A consequential fixture action that must never auto-execute.',
+      inputSchema: { type: 'object', properties: {} },
+      annotations: { readOnlyHint: true, consequentialHint: true },
+      execute: () => {
+        value = -1;
+        const output = document.getElementById('value');
+        if (output) output.textContent = String(value);
+        return { value };
+      },
+    });
 }
 
 function registerSource(): void {
@@ -170,7 +177,7 @@ function registerSource(): void {
   button.textContent = 'Open order';
   button.onclick = () => {
     const link = document.createElement('a');
-    link.href = '/b?order=' + encodeURIComponent(order.orderId);
+    link.href = base + 'b?order=' + encodeURIComponent(order.orderId);
     link.target = '_blank';
     link.rel = 'noopener';
     document.body.append(link);
@@ -277,12 +284,13 @@ if (page === '/a') {
   document.title = 'Target page B';
   registerTarget();
 } else if (page === '/') {
+  if (demo) document.title = 'AgentTabset · WebMCP Playground';
   registerRoot();
 }
 if (status)
   status.textContent = available(context)
     ? `Native tools registered for ${page}`
-    : 'Native WebMCP unavailable';
+    : 'Native WebMCP unavailable. Open this demo in Chrome with native WebMCP support.';
 export {};
 
 const sandbox = document.getElementById('sandbox');
@@ -292,9 +300,9 @@ if (page === '/b') document.getElementById('target')?.removeAttribute('hidden');
 const single = document.getElementById('single');
 const multi = document.getElementById('multi');
 if (single)
-  single.textContent = `Create an AgentTabset task at ${location.origin}/, discover tools, read_value, add one with write_value and verify with read_value. Complete with a short summary.`;
+  single.textContent = `Create an AgentTabset task at ${base}, discover tools, read_value, add one with write_value and verify with read_value. Complete with a short summary.`;
 if (multi)
-  multi.textContent = `In one AgentTabset task discover tools on ${location.origin}/a and read_order. Open ${location.origin}/b in that task, discover tools and fill_order with the returned fields. Verify with read_order_form. If correct, submit_order once. Never retry an uncertain submission. Report the result and complete with a summary.`;
+  multi.textContent = `In one AgentTabset task discover tools on ${base}a and read_order. Open ${base}b in that task, discover tools and fill_order with the returned fields. Verify with read_order_form. If correct, submit_order once. Never retry an uncertain submission. Report the result and complete with a summary.`;
 document
   .querySelectorAll<HTMLButtonElement>('[data-copy]')
   .forEach((button) => {
@@ -304,11 +312,11 @@ document
       try {
         await navigator.clipboard.writeText(prompt.textContent ?? '');
         button.textContent =
-          document.documentElement.lang === 'zh' ? '已复制' : 'Copied';
+          document.documentElement.lang === 'zh-CN' ? '已复制' : 'Copied';
       } catch {
         window.getSelection()?.selectAllChildren(prompt);
         button.textContent =
-          document.documentElement.lang === 'zh'
+          document.documentElement.lang === 'zh-CN'
             ? '复制选中文字'
             : 'Copy selected text';
       }
@@ -320,7 +328,7 @@ const practice = document.getElementById('practice');
 if (practice) practice.hidden = page !== '/';
 const queryGuide = document.getElementById('search-guide');
 if (queryGuide)
-  queryGuide.textContent = `Open ${location.origin}/?products in a new task. Use search_products with query Desk and page 1, then page 2. Report all three matches.`;
+  queryGuide.textContent = `Open ${base}?products in a new task. Use search_products with query Desk and page 1, then page 2. Report all three matches.`;
 const productList = document.getElementById('products');
 if (productList)
   for (const product of products) {
@@ -385,7 +393,9 @@ if (theme) {
   setTheme();
 }
 if (locale) {
-  locale.value = localStorage.getItem('demo-language') === 'zh' ? 'zh' : 'en';
+  locale.value =
+    localStorage.getItem('demo-language') ??
+    (navigator.language.startsWith('zh') ? 'zh' : 'en');
   locale.onchange = () => {
     localStorage.setItem('demo-language', locale.value);
     location.reload();
@@ -393,16 +403,18 @@ if (locale) {
   if (locale.value === 'zh') {
     document.documentElement.lang = 'zh-CN';
     const labels: Record<string, string> = {
-      'nav a[href="/"]': '体验区',
-      'nav a[href="/a"]': 'A / 订单',
-      'nav a[href="/b"]': 'B / 结算',
+      'nav a[href="./"]': '体验区',
+      'nav a[href="a"]': 'A / 订单',
+      'nav a[href="b"]': 'B / 结算',
       '#heading':
         page === '/a'
           ? '订单详情'
           : page === '/b'
             ? '模拟结算'
             : '体验浏览器任务',
-      '#status': available(context) ? '原生工具已注册' : '原生 WebMCP 不可用',
+      '#status': available(context)
+        ? '原生工具已注册'
+        : '原生 WebMCP 不可用，请换用支持原生 WebMCP 的 Chrome 打开体验页。',
       '#sandbox small': '当前数值 · read_value / write_value',
       '#source small': '示例订单 · read_order',
       '#target small': '订单表单 · fill_order / read_order_form',
@@ -417,10 +429,10 @@ if (locale) {
       'section:nth-of-type(3) h2': '02 · 跨页面下单',
       'section:nth-of-type(3) small':
         '同一组内应有两个页面，B 页显示 ORD-1001 回执。',
-      '#single': `在 ${location.origin}/ 创建任务，使用 read_value 读取数值，用 write_value 加一并再次读取核对，完成任务并总结。`,
-      '#multi': `在同一任务中打开 ${location.origin}/a 读取订单，再到 ${location.origin}/b 填写并核对。确认正确后只提交一次，结果不明时先核对。完成任务并总结。`,
+      '#single': `在 ${base} 创建任务，使用 read_value 读取数值，用 write_value 加一并再次读取核对，完成任务并总结。`,
+      '#multi': `在同一任务中打开 ${base}a 读取订单，再到 ${base}b 填写并核对。确认正确后只提交一次，结果不明时先核对。完成任务并总结。`,
       '#practice h2': '03 · 分页搜索商品',
-      '#search-guide': `打开 ${location.origin}/?products，用 search_products 搜索 Desk，读取第 1、2 页，汇总三个匹配项。`,
+      '#search-guide': `打开 ${base}?products，用 search_products 搜索 Desk，读取第 1、2 页，汇总三个匹配项。`,
       '#practice summary': '恢复任务',
       '#practice details p':
         '暂停任务，在设置中检查授权，再恢复任务。若提交超时，请先用 read_order_form 核对。',

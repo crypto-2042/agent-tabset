@@ -155,7 +155,7 @@ export default defineBackground(() => {
   async function selectMarket(origin: string) {
     if (
       !designatedOrigin ||
-      parseOfferOrigin(origin, { allowLoopback: loopbackAllowed }) !== origin
+      parseOfferOrigin(origin, { allowHttp: true }) !== origin
     )
       throw new RuntimeFailure('INVALID_ARGUMENT');
     if (
@@ -195,7 +195,7 @@ export default defineBackground(() => {
     hasDownloadPermission: hasMarketplaceDownloadPermission,
     fetch: (url: string, init: RequestInit) => fetch(url, init),
     now: () => performance.now(),
-    allowLoopback: loopbackAllowed,
+    allowHttp: true,
   });
   offers.allowSources(offerSources);
   const adapterReader = new VersionedRead(() => adapters.views());
@@ -416,8 +416,7 @@ export default defineBackground(() => {
           try {
             return (
               typeof item === 'string' &&
-              parseOfferOrigin(item, { allowLoopback: loopbackAllowed }) ===
-                item
+              parseOfferOrigin(item, { allowHttp: true }) === item
             );
           } catch {
             return false;
@@ -761,7 +760,7 @@ export default defineBackground(() => {
           tab.id === undefined ||
           typeof tab.url !== 'string' ||
           !parseMarketplaceDetailUrl(designatedOrigin, tab.url, {
-            allowLoopback: loopbackAllowed,
+            allowHttp: true,
           })
         )
           continue;
@@ -877,7 +876,7 @@ export default defineBackground(() => {
                 adapterId,
                 extensionVersion: chrome.runtime.getManifest().version,
                 hasDownloadPermission: hasMarketplaceDownloadPermission,
-                allowLoopback: loopbackAllowed,
+                allowHttp: true,
                 findInstalled: async (id) => {
                   const record = (await adapters.records()).find(
                     (item) => item.manifest.id === id,

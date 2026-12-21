@@ -663,7 +663,7 @@ test('marketplace build wires the designated origin into the worker', async () =
       `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'https://market.example/*')`,
     );
     await manager.evaluate(
-      `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'https://second.example/*')`,
+      `chrome.developerPrivate.addHostPermission(${JSON.stringify(extensionId)}, 'http://second.example/*')`,
     );
     await manager.close();
     await settings.bringToFront();
@@ -680,13 +680,13 @@ test('marketplace build wires the designated origin into the worker', async () =
       }),
     ).toBeVisible({ timeout: 10000 });
     const address = download.getByLabel('Market address');
-    await address.fill('https://second.example/path');
+    await address.fill('http://second.example/path');
     await download.getByRole('button', { name: 'Use this market' }).click();
     await expect(download.getByRole('alert')).toBeVisible();
-    await address.fill('https://second.example');
+    await address.fill('http://second.example:4173');
     await download.getByRole('button', { name: 'Use this market' }).click();
     await expect(download.locator('strong')).toHaveText(
-      'https://second.example',
+      'http://second.example:4173',
     );
     await expect
       .poll(() =>
@@ -694,7 +694,20 @@ test('marketplace build wires the designated origin into the worker', async () =
           "chrome.scripting.getRegisteredContentScripts({ids:['selected-market']}).then(list=>list[0]?.matches)",
         ),
       )
-      .toEqual(['https://second.example/adapters/*']);
+      .toEqual(['http://second.example/adapters/*']);
+    await expect(
+      download.getByText('HTTP downloads can be tampered with in transit.'),
+    ).toBeVisible();
+    await settings.route(
+      'http://second.example:4173/catalog/v1/index.json',
+      (route) => route.fulfill({ json: { schemaVersion: 1, entries: [] } }),
+    );
+    await download
+      .getByRole('button', { name: 'Refresh adapter index' })
+      .click();
+    await expect(
+      download.getByText('No active adapters in this index'),
+    ).toBeVisible();
     await address.fill('https://market.example');
     await download.getByRole('button', { name: 'Use this market' }).click();
     await expect(download.locator('strong')).toHaveText(

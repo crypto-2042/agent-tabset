@@ -11,5 +11,7 @@ test-results/
 .claude-plugin/marketplace.json
 .codebuddy-plugin/marketplace.json
 plugins/agent-tabset/runtime/
+plugins/agent-tabset/playground/
+apps/gateway/playground/
 plugins/agent-tabset/*.json
 plugins/agent-tabset/.*-plugin/

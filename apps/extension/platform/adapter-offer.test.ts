@@ -136,6 +136,7 @@ describe('marketplace offer download', () => {
     const { offers, fetchMock } = pipeline();
     const digest = fixture.digest;
     const rejected: string[] = [
+      `http://market.example/packages/offered-adapter/1.0.0/${digest}.json`,
       `https://evil.example/packages/offered-adapter/1.0.0/${digest}.json`,
       `${origin}/packages/offered-adapter/1.0.0/${digest}.json?x=1`,
       `${origin}/packages/offered-adapter/1.0.0/${digest}.json#f`,
@@ -154,11 +155,11 @@ describe('marketplace offer download', () => {
         offers.accept({ offer: request(url), origin }),
       ).rejects.toHaveProperty('code', 'ADAPTER_OFFER_REJECTED');
     }
-    // A non-HTTPS package URL never reaches the worker at all: the envelope schema
+    // A non-web package URL never reaches the worker at all: the envelope schema
     // rejects it before sender or origin checks run.
     expect(() =>
       request(
-        'http://market.example/packages/offered-adapter/1.0.0/' +
+        'ftp://market.example/packages/offered-adapter/1.0.0/' +
           digest +
           '.json',
       ),
@@ -478,41 +479,50 @@ describe('marketplace detail-page status query', () => {
     expect(findInstalled).not.toHaveBeenCalled();
   });
 
-  it('supports explicit loopback HTTP dev origin with exact port binding', async () => {
-    const loopback = 'http://127.0.0.1:4173';
-    const loopbackUrl = `${loopback}${adapterPackagePath({
+  it.each([
+    'http://127.0.0.1:4173',
+    'http://192.168.1.5:4173',
+    'http://market.example:4173',
+  ])('binds offers and status to %s', async (market) => {
+    const packageUrl = `${market}${adapterPackagePath({
       adapterId: 'offered-adapter',
       version: '1.0.0',
       packageDigest: fixture.digest,
     })}`;
     const offers = new OfferPipeline({
-      isAllowedSource: (candidate) => candidate === loopback,
+      isAllowedSource: (candidate) => candidate === market,
       hasDownloadPermission: () => Promise.resolve(true),
       fetch: () => respond(bundle),
       now: () => 1000,
-      allowLoopback: true,
+      allowHttp: true,
     });
-    offers.allowSources([loopback]);
+    offers.allowSources([market]);
+    await expect(
+      offers.accept({
+        offer: request(packageUrl.replace(':4173', ':4174')),
+        origin: market,
+      }),
+    ).rejects.toHaveProperty('code', 'ADAPTER_OFFER_REJECTED');
     const accepted = await offers.accept({
-      offer: request(loopbackUrl),
-      origin: loopback,
+      offer: request(packageUrl),
+      origin: market,
     });
     expect(accepted.name).toBe('Offered adapter');
     expect(offers.current()?.provenance).toEqual({
       kind: 'marketplace',
-      origin: loopback,
+      origin: market,
       packagePath: `/packages/offered-adapter/1.0.0/${fixture.digest}.json`,
     });
 
     const status = await queryMarketplaceAdapterStatus({
-      isAllowedSource: (candidate) => candidate === loopback,
-      senderOrigin: loopback,
-      senderUrl: `${loopback}/adapters/offered-adapter/`,
+      isAllowedSource: (candidate) => candidate === market,
+      senderOrigin: market,
+      senderUrl: `${market}/adapters/offered-adapter/`,
       adapterId,
       extensionVersion: '0.7.0',
       hasDownloadPermission: () => Promise.resolve(true),
       findInstalled: () => Promise.resolve(undefined),
-      allowLoopback: true,
+      allowHttp: true,
     });
     expect(status).toEqual({
       ok: true,
@@ -522,14 +532,14 @@ describe('marketplace detail-page status query', () => {
     });
 
     const wrongPort = await queryMarketplaceAdapterStatus({
-      isAllowedSource: (candidate) => candidate === loopback,
-      senderOrigin: loopback,
-      senderUrl: 'http://127.0.0.1:4174/adapters/offered-adapter/',
+      isAllowedSource: (candidate) => candidate === market,
+      senderOrigin: market,
+      senderUrl: `${market.replace(':4173', ':4174')}/adapters/offered-adapter/`,
       adapterId,
       extensionVersion: '0.7.0',
       hasDownloadPermission: () => Promise.resolve(true),
       findInstalled: () => Promise.resolve(undefined),
-      allowLoopback: true,
+      allowHttp: true,
     });
     expect(wrongPort).toEqual({ ok: false, code: 'ADAPTER_OFFER_REJECTED' });
   });

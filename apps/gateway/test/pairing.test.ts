@@ -62,6 +62,30 @@ afterEach(async () => {
 });
 
 describe('pairing discovery', () => {
+  it('serves only the static Playground routes without pairing data', async () => {
+    const secret = 'c'.repeat(64);
+    const { port } = await start(
+      { extensionId, port: 17891, secret },
+      await configPath(),
+    );
+    const root = `http://127.0.0.1:${port}/playground/`;
+    for (const path of ['', 'a', 'b', '?products']) {
+      const response = await fetch(root + path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-security-policy')).toContain(
+        "frame-ancestors 'none'",
+      );
+      const html = await response.text();
+      expect(html).toContain('WebMCP Playground');
+      expect(html).not.toContain(secret);
+    }
+    const script = await fetch(root + 'fixture.js');
+    expect(script.headers.get('content-type')).toContain('text/javascript');
+    expect(await script.text()).toContain('read_order');
+    expect((await fetch(root + 'gateway.json')).status).toBe(404);
+    expect((await fetch(root, { method: 'POST' })).status).toBe(404);
+  });
+
   it('answers with a redeemable token and never the secret', async () => {
     const path = await configPath();
     const settings = { extensionId, port: 17891, secret: 'c'.repeat(64) };

@@ -469,3 +469,55 @@ nav.popup-tabs[role='tablist'] button:disabled {
 .popup-empty-action {
   margin-top: var(--space-sm);
 }
+
+.popup-overview {
+  background: var(--surface-card);
+  padding: var(--space-sm);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.popup-overview p,
+.popup-overview ul {
+  margin: 6px 0;
+  padding: 0;
+  color: var(--text-secondary);
+}
+.popup-overview li {
+  margin: 3px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popup-overview li::before {
+  content: '• ';
+  color: var(--accent-text);
+}
+.popup-overview small {
+  font-size: var(--type-fine-print);
+  margin: 0;
+}
+.popup-prompt {
+  border-top: 1px solid var(--line-hairline);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-xs);
+}
+.popup-prompt summary {
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.popup-prompt textarea {
+  width: 100%;
+  font: inherit;
+  background: var(--surface-nested);
+  color: var(--text-primary);
+  padding: 6px;
+  resize: vertical;
+}
+.popup-prompt span {
+  margin-inline-start: 8px;
+}
+.popup-demo {
+  width: 100%;
+  margin: 6px 0;
+}

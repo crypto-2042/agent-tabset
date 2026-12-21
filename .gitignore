@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/apps/gateway/playground/
 .wxt/
 .output/
 coverage/

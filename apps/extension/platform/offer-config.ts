@@ -1,3 +1,8 @@
+import {
+  isHttpMarketOrigin,
+  isLoopbackHttpOrigin,
+} from '@agent-tabset/protocol';
+
 // The single marketplace origin for a build, derived once and shared by the manifest
 // match pattern, the CSP download entry and the worker's accepted-source set.
 //
@@ -9,26 +14,12 @@
 //
 // The dev-market build opts into a single canonical loopback HTTP origin via
 // `allowLoopback`.
-// Accepted hosts are `127.0.0.1` and `localhost` with an optional port. Non-loopback
-// HTTP origins are always refused.
+// Settings can opt into HTTP independently of the build default.
 const VARIABLE = 'AGENT_TABSET_OFFER_ORIGINS';
 
 export interface OfferOriginOptions {
+  allowHttp?: boolean;
   allowLoopback?: boolean;
-}
-
-function isCanonicalLoopbackHttp(url: URL, raw: string): boolean {
-  if (
-    url.protocol !== 'http:' ||
-    url.origin !== raw ||
-    (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')
-  )
-    return false;
-  if (url.port !== '') {
-    const port = Number(url.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
-  }
-  return true;
 }
 
 export function parseOfferOrigin(
@@ -50,7 +41,10 @@ export function parseOfferOrigin(
     throw new Error(
       `${VARIABLE} must be exactly one canonical origin such as https://market.example, received: ${value}`,
     );
-  if (options?.allowLoopback === true && isCanonicalLoopbackHttp(url, value))
+  if (
+    (options?.allowHttp && isHttpMarketOrigin(value)) ||
+    (options?.allowLoopback && isLoopbackHttpOrigin(value))
+  )
     return url.origin;
   if (url.protocol !== 'https:')
     throw new Error(`${VARIABLE} must use https:, received: ${value}`);
@@ -76,7 +70,7 @@ export function parseOfferOrigin(
 // Chrome MV3 content_scripts match pattern scoped exclusively to the marketplace's
 // adapter detail/version pages (`/adapters/*`). Explicit port numbers are stripped
 // because Chrome content-script match patterns forbid ports; the content script and
-// service worker still enforce the exact configured origin including any loopback port.
+// service worker still enforce the exact configured origin including any configured port.
 export function offerContentScriptMatches(origin: string): string[] {
   const parsed = new URL(origin);
   return [`${parsed.protocol}//${parsed.hostname}/adapters/*`];
@@ -88,7 +82,7 @@ export function offerMatches(origin: string): string[] {
 }
 
 // Host-permission pattern checked before a download can happen. Chrome host permissions
-// forbid port numbers, so any explicit loopback port is stripped while keeping the exact
+// forbid port numbers, so any explicit port is stripped while keeping the exact
 // scheme and hostname (e.g. `http://127.0.0.1/*`).
 export function offerPermissionPattern(origin: string): string {
   const parsed = new URL(origin);
@@ -142,12 +136,8 @@ export function marketplaceCsp(origin: string | undefined): string {
           origin,
           'https://*/packages/',
           'https://*/catalog/v1/index.json',
-          ...(origin.startsWith('http:')
-            ? [
-                'http://localhost:*/packages/',
-                'http://localhost:*/catalog/v1/index.json',
-              ]
-            : []),
+          'http://*:*/packages/',
+          'http://*:*/catalog/v1/index.json',
         ]
       : []),
   ];

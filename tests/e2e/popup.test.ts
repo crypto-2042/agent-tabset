@@ -109,7 +109,17 @@ test('popup keeps source labels readable with many tools', async () => {
         Reflect.set(globalThis, '__popupSnapshot', snapshot);
         Reflect.set(globalThis, '__popupScan', scan);
         Reflect.set(globalThis, '__popupAdapters', [installed]);
-        Reflect.set(globalThis, '__popupTabUrl', 'https://example.test/');
+        Reflect.set(
+          globalThis,
+          '__popupTabUrl',
+          'https://user:secret@example.test/path?token=private#fragment',
+        );
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+          value: (text: string) => {
+            Reflect.set(globalThis, '__copiedPrompt', text);
+            return Promise.resolve();
+          },
+        });
         const chromeApi: unknown = Reflect.get(globalThis, 'chrome');
         if (typeof chromeApi !== 'object' || chromeApi === null)
           throw new Error('Chrome missing');
@@ -235,9 +245,27 @@ test('popup keeps source labels readable with many tools', async () => {
       'Open side panel',
       'Settings',
     ]);
-    await expect(popup.getByText('example.test', { exact: true })).toHaveCount(
-      0,
-    );
+    const overview = popup.getByRole('region', { name: 'Page capabilities' });
+    await expect(overview).toContainText('example.test');
+    await expect(overview).toContainText('12 tools');
+    await expect(overview).toContainText('Read a value');
+    await expect(
+      popup.getByRole('button', {
+        name: 'Try the Playground with sample data',
+      }),
+    ).toBeVisible();
+    await overview.getByText('Create a page prompt').click();
+    const prompt = await overview.getByRole('textbox').inputValue();
+    expect(prompt).toMatch(/https:\/\/example[.]test\/path$/);
+    expect(prompt).not.toMatch(/user:|secret|private|fragment|Read a value/);
+    await overview.getByRole('button', { name: 'Copy prompt' }).click();
+    await expect(overview.getByRole('status')).toHaveText('Prompt copied');
+    expect(
+      await popup.evaluate((): unknown =>
+        Reflect.get(globalThis, '__copiedPrompt'),
+      ),
+    ).toBe(prompt);
+    await overview.getByText('Create a page prompt').click();
     await expect(
       popup.getByRole('tab', { name: 'Native, 12 tools' }),
     ).toBeVisible();
@@ -289,6 +317,7 @@ test('popup keeps source labels readable with many tools', async () => {
       popup.getByText('Previously discovered · this page could not be checked'),
     ).toBeVisible();
 
+    await expect(overview).not.toContainText('Read a value');
     // Keep the issue descriptor cached while the active URL changes.
     const jiraTools = adapterTools.slice(0, 3);
     const jiraAdapter = {
@@ -366,6 +395,7 @@ test('popup keeps source labels readable with many tools', async () => {
     }, emptyOwned);
     await popup.getByRole('button', { name: 'Refresh tools' }).click();
     await expect(popup.getByText('No tools discovered yet')).toBeVisible();
+    await expect(overview).toContainText('No matching tools found');
 
     const noTask = { ...live, tasks: [], tabs: [], tools: [] };
     await popup.evaluate(
@@ -397,6 +427,7 @@ test('popup keeps source labels readable with many tools', async () => {
       popup.getByRole('button', { name: 'View suggested adapter · Example' }),
     ).toBeVisible();
 
+    await expect(overview).toContainText('An adapter may add support');
     await popup.evaluate(
       (scan) => {
         Reflect.set(globalThis, '__popupScan', scan);
@@ -506,7 +537,11 @@ test('popup keeps source labels readable with many tools', async () => {
     await expect(
       popup.getByRole('tab', { name: 'Market (2), 4 tools' }),
     ).toHaveAttribute('aria-selected', 'true');
-    await expect(popup.getByText('github.com', { exact: true })).toHaveCount(0);
+    await expect(overview).toContainText('github.com');
+    await expect(overview).toContainText('4 tools · 2 may change data');
+    await expect(overview).toContainText(
+      'List repositories currently trending',
+    );
     await expect(capabilities.locator('.popup-tab-count')).toHaveText([
       '0',
       '4',
@@ -516,6 +551,22 @@ test('popup keeps source labels readable with many tools', async () => {
     ).toHaveCount(2);
     await popup.screenshot({
       path: test.info().outputPath('popup-adapter-preview.png'),
+    });
+
+    await popup.evaluate(() => {
+      localStorage.setItem('language', 'zh-CN');
+      window.dispatchEvent(new Event('appearancechange'));
+    });
+    const translated = popup.getByRole('region', { name: '页面能力' });
+    await expect(translated).toContainText('4 个工具 · 2 个可能修改数据');
+    await translated.getByText('生成当前页面的任务提示词').click();
+    await expect(translated.getByRole('textbox')).toHaveValue(
+      /请用 AgentTabset.*\nhttps:\/\/github.com\/trending$/,
+    );
+    await translated.getByText('生成当前页面的任务提示词').click();
+    await popup.evaluate(() => {
+      localStorage.setItem('language', 'en');
+      window.dispatchEvent(new Event('appearancechange'));
     });
 
     const trendingGroup = popup.locator(
@@ -666,6 +717,7 @@ test('popup keeps source labels readable with many tools', async () => {
         exact: true,
       }),
     ).toBeVisible();
+    await expect(overview).toContainText('Check adapter settings below');
     const options = context.waitForEvent('page');
     await popup
       .getByRole('button', { name: 'Manage adapter', exact: true })

@@ -129,9 +129,9 @@ Start a new client session and ask it to call `browser_status`. Open the Chrome 
 
 ## Try a task
 
-> Open https://example.com in one AgentTabset task. Report the page title and whether any tools are available. Complete the task and keep the tab open.
+After connecting, open the toolbar popup and select **Try the Playground with sample data**. In Chrome with native WebMCP, copy the first prompt to your paired assistant. Review site access if prompted and watch the value change from 42 to 43 in the new task tab. Try a simulated two-page checkout or a paginated search next. No separate development server or sign-in is needed.
 
-Grant access in the side panel if needed. A page can have zero tools. To exercise a real read and write with local data, follow the [two-page demo](docs/manual-multi-page-test.md). To continue work, ask the same session to resume the original task and rediscover tools on its attached tabs.
+On other sites, **Page capabilities** previews examples and counts tools that may change data. The preview grants no access and risk labels rely on unverified declarations. Expand **Create a page prompt**, check the path for private data and select **Copy prompt**. Credentials, query strings and fragments are removed, which can change the destination. Paste the prompt into your assistant to discover tools in a new task and wait for instructions.
 
 ## Inspect tools and follow a task
 
@@ -171,7 +171,7 @@ Open Settings with the gear in the toolbar popup or side panel. Success messages
 
 ### Find and review adapters
 
-In **Settings → Advanced** enter the HTTPS origin of a compatible WebMCP Market, select **Use this market** and grant access. One market is active at a time. Reload existing market pages after switching. Revoke access through Chrome site permissions. With marketplace downloads allowed, select **Refresh adapter index** to cache the public catalog. Reopen the popup on a matching host to see up to three suggestions when no installed adapter applies. Open a listing to review it. Refresh again for catalog changes.
+In **Settings → Advanced** enter the HTTP or HTTPS origin of a compatible WebMCP Market (for example, `http://192.168.1.5:4173`), select **Use this market** and grant access. One market is active at a time. Reload existing market pages after switching. Revoke access through Chrome site permissions. With marketplace downloads allowed, select **Refresh adapter index** to cache the public catalog. Reopen the popup on a matching host to see up to three suggestions when no installed adapter applies. Open a listing to review it. Refresh again for catalog changes.
 
 Choose Install on a market listing to review the package in the same tab. Press Esc to cancel. A short confirmation appears after installation. If another permission is needed, the dialog keeps the instructions visible.
 
@@ -225,7 +225,7 @@ Load `apps/extension/.output/chrome-mv3-dev-market` directly and reload it after
 
 ### WebMCP Playground
 
-Run `pnpm fixture` and open [Playground](http://127.0.0.1:8787/) in a native WebMCP browser. Copy a prompt to your paired assistant and inspect the new task tabs. The examples update a number or [transfer a simulated order](docs/manual-multi-page-test.md). Reload resets the data.
+With the updated Gateway running, open the [bundled Playground](http://127.0.0.1:17890/playground/). If unavailable, update the plugin, restart the Gateway and check for a conflict on local port 17890. Developers can still run `pnpm fixture` for the [standalone fixture](http://127.0.0.1:8787/). Reloading resets the demo data.
 
 Playground adds English and Chinese, light and dark themes, a paginated product search and recovery guidance. Switching languages resets the example.
 

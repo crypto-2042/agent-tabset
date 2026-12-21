@@ -312,7 +312,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       );
       expect(manifest).toMatchObject({
         manifest_version: 3,
-        version: '0.2.1',
+        version: '0.2.2',
         minimum_chrome_version: '140.0.7339.207',
         permissions: [
           'sidePanel',
@@ -326,7 +326,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
         ],
         side_panel: { default_path: 'sidepanel.html' },
         content_security_policy: {
-          extension_pages: `script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:* ${MARKETPLACE_LOOPBACK_ORIGIN} https://*/packages/ https://*/catalog/v1/index.json http://localhost:*/packages/ http://localhost:*/catalog/v1/index.json`,
+          extension_pages: `script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:* ${MARKETPLACE_LOOPBACK_ORIGIN} https://*/packages/ https://*/catalog/v1/index.json http://*:*/packages/ http://*:*/catalog/v1/index.json`,
         },
       });
       expect(manifest).not.toHaveProperty('externally_connectable');

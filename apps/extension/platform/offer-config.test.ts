@@ -15,6 +15,20 @@ describe('marketplace origin configuration', () => {
     expect(parseOfferOrigin('')).toBeUndefined();
     expect(parseOfferOrigin('   ')).toBeUndefined();
   });
+  it('allows HTTP in Settings while rejecting malformed origins', () => {
+    for (const origin of ['http://market.example', 'http://192.168.1.5:4173']) {
+      expect(parseOfferOrigin(origin, { allowHttp: true })).toBe(origin);
+    }
+    for (const origin of [
+      'http://*.example',
+      'http://market.example:0',
+      'http://user@market.example',
+      'http://market.example/path',
+      'ftp://market.example',
+    ]) {
+      expect(() => parseOfferOrigin(origin, { allowHttp: true })).toThrow();
+    }
+  });
   it('accepts exactly one canonical HTTPS origin', () => {
     expect(parseOfferOrigin('https://market.example')).toBe(
       'https://market.example',
@@ -83,18 +97,15 @@ describe('marketplace origin configuration', () => {
     expect(offerMatches(origin)).toEqual([`${origin}/*`]);
     expect(offerPermissionPattern(origin)).toEqual(`${origin}/*`);
     const csp = marketplaceCsp(origin);
-    // The single configured origin is added; the loopback entries survive and no
-    // wildcard or bare scheme is ever introduced.
     expect(csp).toContain(origin);
     expect(csp).toContain('ws://127.0.0.1:*');
     expect(csp).toContain('http://127.0.0.1:*');
     expect(csp).toContain("script-src 'self'");
-    // Only the exact origin is added: no bare scheme, no wildcard host, and the
-    // loopback entries keep their port wildcards exactly as before.
+    // Custom hosts are restricted to catalog and package paths.
     expect(csp).not.toMatch(/https:(\s|$)/);
     expect(csp).not.toContain('*://');
     expect(csp.split('connect-src ')[1]).toBe(
-      `ws://127.0.0.1:* http://127.0.0.1:* ${origin} https://*/packages/ https://*/catalog/v1/index.json`,
+      `ws://127.0.0.1:* http://127.0.0.1:* ${origin} https://*/packages/ https://*/catalog/v1/index.json http://*:*/packages/ http://*:*/catalog/v1/index.json`,
     );
     // An unconfigured fixture keeps the loopback-only policy exactly as it was.
     expect(marketplaceCsp(undefined)).toBe(

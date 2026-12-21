@@ -1,4 +1,4 @@
-# Public release 0.2.1
+# Public release 0.2.2
 
 - Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs built by Actions on release publication.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
@@ -29,3 +29,9 @@
 - Debug mode shows failure stage, original error code, recognized exception type and tab selection on failed tool steps. MCP responses and retry guidance are unchanged.
 - Added a shared extension logo and localized About view with the installed version and project links. Both READMEs now illustrate browser connections and task continuation and group setup steps in collapsible sections.
 - Updated the Vite override to 8.3.7. Include the shared logo in the offline archive and check both versions reported by browser_status against the release package.
+
+## v0.2.2
+
+- Settings accepts HTTP markets beyond loopback, including LAN IPv4 addresses with ports. Package and status checks still require the exact selected origin.
+- Added a localized popup summary, a reviewable URL-only task prompt with fixed instructions and an entry to the bundled Playground. Native scans and enabled, verified adapter previews remain separate from task authorization.
+- The Gateway serves the existing sample pages on its loopback discovery listener. The plugin ships the compiled assets for offline use. The standalone fixture retains its test-only tools.

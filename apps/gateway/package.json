@@ -1,6 +1,6 @@
 {
   "name": "@agent-tabset/gateway",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
     "agent-tabset": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p ../../fixtures/native-webmcp/tsconfig.json --outDir playground && node -e \"require('node:fs').copyFileSync('../../fixtures/native-webmcp/index.html','playground/index.html')\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/cli.js"
   },

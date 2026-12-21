@@ -524,3 +524,53 @@ test('rebinds a live discovery-paired Hub from the legacy fixture to dev-market 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('Gateway Playground keeps prompts and navigation on the local demo routes', async () => {
+  const port = await freePort();
+  const directory = await mkdtemp(join(tmpdir(), 'agent-tabset-demo-'));
+  const responder = await startPairingResponder(
+    join(directory, 'gateway.json'),
+    parse(BridgeSettingsSchema, { port: 17891, secret: 'a'.repeat(64) }),
+    port,
+  );
+  try {
+    const context = await chromium.launchPersistentContext(directory, {
+      executablePath: testBrowserExecutable(),
+      headless: true,
+      args: ['--enable-features=WebMCPTesting'],
+    });
+    try {
+      verifyTestBrowser(context);
+      const page = await context.newPage();
+      const base = `http://127.0.0.1:${port}/playground/`;
+      await page.goto(base);
+      await expect(page).toHaveTitle('AgentTabset · WebMCP Playground');
+      if (test.info().project.name.startsWith('native-')) {
+        await expect(page.locator('#status')).toContainText(
+          'Native tools registered',
+        );
+      } else {
+        await expect(page.locator('#status')).toContainText(
+          'Native WebMCP unavailable',
+        );
+      }
+      await expect(page.locator('#single')).toContainText(base);
+      await expect(page.locator('#multi')).toContainText(base + 'b');
+      await expect(page.locator('#search-guide')).toContainText(
+        base + '?products',
+      );
+      await page.getByLabel('Language').selectOption('zh');
+      await expect(page.locator('#single')).toContainText('读取数值');
+      await page.locator('nav a[href="a"]').click();
+      await expect(page).toHaveURL(base + 'a');
+      await expect(page.locator('#source')).toBeVisible();
+      await page.locator('nav a[href="b"]').click();
+      await expect(page.locator('#target')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await responder.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

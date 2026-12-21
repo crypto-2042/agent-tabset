@@ -6,35 +6,31 @@ import {
   DigestSchema,
 } from './adapter-package.js';
 
-// Loopback HTTP development origins (`http://127.0.0.1[:port]` or `http://localhost[:port]`).
-// Never accepted in production builds; used only when a development build explicitly opts in
-// so local marketplace testing does not require port-443 TLS setup.
-export function isLoopbackHttpOrigin(value: string): boolean {
+// Settings may select an HTTP market. Keep build-time loopback opt-in separate.
+export function isHttpMarketOrigin(value: string): boolean {
   try {
     const url = new URL(value);
-    if (
-      url.protocol !== 'http:' ||
-      url.origin !== value ||
-      (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') ||
-      url.username !== '' ||
-      url.password !== '' ||
-      url.pathname !== '/' ||
-      url.search !== '' ||
-      url.hash !== ''
-    )
-      return false;
-    if (url.port !== '') {
-      const port = Number(url.port);
-      if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
-    }
-    return true;
+    return (
+      url.protocol === 'http:' &&
+      url.origin === value &&
+      url.port !== '0' &&
+      url.hostname.length <= 253 &&
+      url.hostname
+        .split('.')
+        .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+    );
   } catch {
     return false;
   }
 }
 
-// An adapter marketplace page may only *offer* a package: a canonical HTTPS URL (or a
-// loopback HTTP URL in an explicit loopback dev build) plus display metadata. It never
+export function isLoopbackHttpOrigin(value: string): boolean {
+  if (!isHttpMarketOrigin(value)) return false;
+  const { hostname } = new URL(value);
+  return hostname === '127.0.0.1' || hostname === 'localhost';
+}
+
+// An adapter marketplace page may only offer a URL plus display metadata. It never
 // submits source and never a digest — the extension fetches and hashes the package itself,
 // so a page cannot influence what is installed or what the review presents as verified.
 export const AdapterOfferSchema = v.strictObject({
@@ -46,7 +42,7 @@ export const AdapterOfferSchema = v.strictObject({
       try {
         const parsed = new URL(value);
         if (parsed.protocol === 'https:') return true;
-        return isLoopbackHttpOrigin(parsed.origin);
+        return parsed.protocol === 'http:' && isHttpMarketOrigin(parsed.origin);
       } catch {
         return false;
       }
@@ -302,11 +298,11 @@ export function adapterPackageUrl(origin: string, packagePath: string): string {
 }
 // Parses an offered URL against a configured marketplace origin. `undefined` means the
 // URL is not a package this build accepts; the caller must not widen it afterwards.
-// Loopback HTTP origins are rejected unless `options.allowLoopback` is explicitly true.
+// HTTP requires explicit opt-in from the caller.
 export function parseAdapterPackageUrl(
   origin: string,
   value: string,
-  options?: { allowLoopback?: boolean },
+  options?: { allowLoopback?: boolean; allowHttp?: boolean },
 ):
   | {
       origin: string;
@@ -316,9 +312,11 @@ export function parseAdapterPackageUrl(
       packageDigest: string;
     }
   | undefined {
-  const loopback =
-    options?.allowLoopback === true && isLoopbackHttpOrigin(origin);
-  if (!loopback && !v.safeParse(MarketplaceOriginSchema, origin).success)
+  const http =
+    options?.allowHttp === true
+      ? isHttpMarketOrigin(origin)
+      : options?.allowLoopback === true && isLoopbackHttpOrigin(origin);
+  if (!http && !v.safeParse(MarketplaceOriginSchema, origin).success)
     return undefined;
   let url: URL;
   try {
@@ -329,8 +327,8 @@ export function parseAdapterPackageUrl(
   if (
     url.origin !== origin ||
     // For production HTTPS origins, an explicit port (even 443) is refused.
-    // For explicit loopback dev origins, `url.origin !== origin` enforces the exact port.
-    (!loopback && url.port !== '') ||
+    // For HTTP origins, `url.origin !== origin` enforces the exact port.
+    (!http && url.port !== '') ||
     url.username !== '' ||
     url.password !== '' ||
     url.search !== '' ||
@@ -378,16 +376,18 @@ export function parseAdapterPackageUrl(
 //   <origin>/adapters/<adapterId>[/]
 //   <origin>/adapters/<adapterId>/versions/<version>[/]
 // Same-document `#fragment` is permitted for anchor navigation; query strings,
-// credentials, explicit ports, dot segments, percent-encoding and backslashes are
+// credentials, unexpected ports, dot segments, percent-encoding and backslashes are
 // refused before normalization.
 export function parseMarketplaceDetailUrl(
   origin: string,
   value: string,
-  options?: { allowLoopback?: boolean },
+  options?: { allowLoopback?: boolean; allowHttp?: boolean },
 ): { origin: string; adapterId: AdapterId; version?: string } | undefined {
-  const loopback =
-    options?.allowLoopback === true && isLoopbackHttpOrigin(origin);
-  if (!loopback && !v.safeParse(MarketplaceOriginSchema, origin).success)
+  const http =
+    options?.allowHttp === true
+      ? isHttpMarketOrigin(origin)
+      : options?.allowLoopback === true && isLoopbackHttpOrigin(origin);
+  if (!http && !v.safeParse(MarketplaceOriginSchema, origin).success)
     return undefined;
   let url: URL;
   try {
@@ -397,7 +397,7 @@ export function parseMarketplaceDetailUrl(
   }
   if (
     url.origin !== origin ||
-    (!loopback && url.port !== '') ||
+    (!http && url.port !== '') ||
     url.username !== '' ||
     url.password !== '' ||
     url.search !== ''

@@ -1,3 +1,4 @@
+import { servePlayground } from '../playground.js';
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -111,6 +112,7 @@ export async function startPairingResponder(
       send(response, 403);
       return;
     }
+    if (servePlayground(request, response, discoveryPort)) return;
     let url: URL;
     try {
       url = new URL(request.url ?? '/', 'http://127.0.0.1');

@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { build } from 'rolldown';
 import { GATEWAY_VERSION as version } from '../apps/gateway/src/version.ts';
@@ -29,6 +35,13 @@ const { output } = await build({
   platform: 'node',
   output: { file: join(gateway, 'gateway.js'), format: 'esm', minify: true },
 });
+mkdirSync(join(plugin, 'playground'), { recursive: true });
+for (const file of ['index.html', 'fixture.js']) {
+  copyFileSync(
+    join('apps/gateway/playground', file),
+    join(plugin, 'playground', file),
+  );
+}
 const notices = new Set<string>();
 for (const chunk of output) {
   if (chunk.type !== 'chunk') continue;

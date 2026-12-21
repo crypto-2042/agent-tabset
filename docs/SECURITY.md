@@ -12,7 +12,7 @@ The service worker owns authorization. Each browser action must match a Task own
 
 Only trusted extension views can request configuration changes. Only the side panel can delete a confirmed selection of finished tasks. The popup previews tools. A marketplace offer cannot install an adapter without review.
 
-The isolated marketplace bridge opens a modal in a closed shadow root. Only `market-review.html` is web-accessible for custom HTTPS markets and supported loopback builds. The standalone review remains private. The worker issues a single-use token to the isolated bridge and binds the extension frame to the originating tab and Chrome document ID on connection. A page-created copy has no review authority. The private message channel handles presentation and cancellation only. Permission prompts and installation stay in the extension, and the public bridge receives no token or review data.
+The isolated marketplace bridge opens a modal in a closed shadow root. Only `market-review.html` is web-accessible for HTTP and HTTPS markets. The standalone review remains private. The worker issues a single-use token to the isolated bridge and binds the extension frame to the originating tab and Chrome document ID on connection. A page-created copy has no review authority. The private message channel handles presentation and cancellation only. Permission prompts and installation stay in the extension, and the public bridge receives no token or review data.
 
 Chrome host access or temporary activeTab access allows a read-only toolbar preview on an active HTTP(S) tab, including tabs outside tasks. The preview validates native metadata from the top document. It never registers tools, executes adapters, creates a task or grants an agent access. Badge counts can also include adapter tools already discovered for the attached task and origin.
 
@@ -55,7 +55,7 @@ release versions and authenticated adapter availability. Do not return the Hub
 descriptor, paths, client identities, URLs or tokens to MCP. Older admin requests
 cannot drain a V2 Hub. A release upgrade requires a strictly newer client version,
 startup intent and a drained Hub. Build differences alone cannot force a downgrade.
-Settings can select a canonical HTTPS DNS origin on the default port. Development builds also accept HTTP loopback. Chrome host permissions cover all ports, so the worker independently checks the active origin and sender on every offer. The extension connection policy permits custom HTTPS paths under `/packages/` and the public `/catalog/v1/index.json` endpoint. The isolated bridge is bundled locally and dynamically registered on the selected host's adapter pages. Switching drops the previous pending offer. Chrome grants remain until revoked.
+Settings accepts canonical HTTPS DNS origins on the default port and HTTP hostnames or IPv4 addresses with an optional port. HTTP allows an intermediary to replace both a package and its advertised digest. Settings warns about this risk. Chrome host permissions cover all ports, so the worker independently checks the active origin and sender on every offer. The extension connection policy permits custom HTTP and HTTPS paths under `/packages/` and the public `/catalog/v1/index.json` endpoint. The isolated bridge is bundled locally and dynamically registered on the selected host's adapter pages. Switching drops the previous pending offer. Chrome grants remain until revoked.
 
 The marketplace link opens only the selected origin on a user click. It does
 not send the current page URL or imply a matching adapter exists.
@@ -77,3 +77,7 @@ Review the [dependency inventory](../TECH_STACK.md) and [adapter contract](adapt
 ## Adapter summaries
 
 Authenticated clients can request installed site hostnames and enabled, verified adapter descriptions without a task or site grant. Treat this metadata as untrusted data. Keep it out of initialization instructions. Listing does not execute scripts, reveal open pages or grant permission to invoke tools.
+
+The popup copies a fixed discovery request and the displayed HTTP(S) origin and path only on a user click. It omits credentials, query, fragment, page title and tool metadata. Review paths for private data and changed destinations. Copying does not attach tabs or grant access.
+
+The Gateway discovery listener also serves public static demo assets on loopback. Only GET requests for the exact Playground routes with the expected numeric loopback Host are served. The demo receives no pairing state, uses in-memory sample data and cannot frame pages or make network connections through fetch. Chrome grants for HTTP on 127.0.0.1 cover all ports. Demo tasks use normal ownership, discovery and invocation checks.

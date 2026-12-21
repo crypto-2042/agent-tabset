@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "agent-tabset",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Use task-owned Chrome tabs with native WebMCP and installed adapters.",
       "source": "./plugins/agent-tabset"
     }

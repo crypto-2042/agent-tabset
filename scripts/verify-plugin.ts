@@ -10,6 +10,13 @@ import { JsonObjectSchema, parse } from '../packages/protocol/dist/index.js';
 const root = resolve(process.argv[2] ?? '.');
 const plugin = join(root, 'plugins/agent-tabset');
 const entry = './runtime/gateway.js';
+for (const file of ['fixture.js', 'index.html']) {
+  assert.deepEqual(
+    readFileSync(join(plugin, 'playground', file)),
+    readFileSync(join('apps/gateway/playground', file)),
+    'Packaged Playground differs from the Gateway build: ' + file,
+  );
+}
 assert.deepEqual(
   JSON.parse(readFileSync(join(plugin, 'codex-mcp.json'), 'utf8')),
   {

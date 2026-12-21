@@ -76,12 +76,7 @@ export default defineConfig({
       ? [
           {
             resources: ['market-review.html'],
-            matches: [
-              'https://*/*',
-              ...(allowLoopbackOffer
-                ? ['http://127.0.0.1/*', 'http://localhost/*']
-                : []),
-            ],
+            matches: ['https://*/*', 'http://*/*'],
           },
         ]
       : [],

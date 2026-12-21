@@ -57,13 +57,13 @@ export function MarketplaceDownload({
     let next: string | undefined;
     try {
       next = parseOfferOrigin(value.trim().replace(/\/$/, ''), {
-        allowLoopback: true,
+        allowHttp: true,
       });
     } catch {
       next = undefined;
     }
     if (!next) {
-      setError(t('Enter an HTTPS site origin without a path.'));
+      setError(t('Enter an HTTP or HTTPS site origin without a path.'));
       return;
     }
     const selected = next;
@@ -96,7 +96,7 @@ export function MarketplaceDownload({
       </p>
       {origin.startsWith('http://') && (
         <p class="notice-inline">
-          {t('Local loopback development marketplace.')}
+          {t('HTTP downloads can be tampered with in transit.')}
         </p>
       )}
       <label>

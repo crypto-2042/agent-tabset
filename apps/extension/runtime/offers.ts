@@ -36,8 +36,8 @@ export interface OfferPorts {
   hasDownloadPermission(origin: string): Promise<boolean>;
   fetch(url: string, init: RequestInit): Promise<Response>;
   now(): number;
-  // Explicit opt-in for local loopback development builds only; defaults to false.
-  allowLoopback?: boolean;
+  // Settings can select an HTTP market with an exact origin.
+  allowHttp?: boolean;
 }
 
 export interface PendingOffer {
@@ -152,7 +152,7 @@ export class OfferPipeline {
     if (!this.allowedSource(input.origin))
       throw new RuntimeFailure('ADAPTER_OFFER_REJECTED');
     const target = parseAdapterPackageUrl(input.origin, input.offer.url, {
-      allowLoopback: this.ports.allowLoopback === true,
+      allowHttp: this.ports.allowHttp === true,
     });
     // The sender may be allowed while the URL points somewhere else entirely; a page
     // cannot use its own origin to fetch an arbitrary address.
@@ -415,14 +415,14 @@ export async function queryMarketplaceAdapterStatus(input: {
   findInstalled(
     adapterId: AdapterId,
   ): Promise<InstalledAdapterStatus | undefined>;
-  allowLoopback?: boolean;
+  allowHttp?: boolean;
 }): Promise<AdapterStatusResponse> {
   if (!input.isAllowedSource(input.senderOrigin))
     return { ok: false, code: 'ADAPTER_OFFER_REJECTED' };
   const detail = parseMarketplaceDetailUrl(
     input.senderOrigin,
     input.senderUrl,
-    { allowLoopback: input.allowLoopback === true },
+    { allowHttp: input.allowHttp === true },
   );
   if (detail?.adapterId !== input.adapterId)
     return { ok: false, code: 'ADAPTER_OFFER_REJECTED' };
