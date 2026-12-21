@@ -94,7 +94,11 @@ export default defineContentScript({
       frame.focus();
     }
     ctx.onInvalidated(() => dismiss?.());
-    const providerId = crypto.randomUUID();
+    // HTTP markets lack randomUUID. The bridge needs an opaque per-page ID.
+    const providerId = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, '0'),
+    ).join('');
     const rawName = chrome.runtime.getManifest().name.trim();
     const clientName =
       rawName.length > 0 ? rawName.slice(0, 120) : 'AgentTabset';

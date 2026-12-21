@@ -35,3 +35,7 @@
 - Settings accepts HTTP markets beyond loopback, including LAN IPv4 addresses with ports. Package and status checks still require the exact selected origin.
 - Added a localized popup summary, a reviewable URL-only task prompt with fixed instructions and an entry to the bundled Playground. Native scans and enabled, verified adapter previews remain separate from task authorization.
 - The Gateway serves the existing sample pages on its loopback discovery listener. The plugin ships the compiled assets for offline use. The standalone fixture retains its test-only tools.
+
+## HTTP market bridge
+
+- Generate per-page provider IDs with `crypto.getRandomValues` on secure and non-secure origins. Exercise Settings selection, cross-port rejection, download and explicit review for DNS and IPv4 HTTP markets in isolated Chrome profiles.

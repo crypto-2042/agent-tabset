@@ -18,9 +18,9 @@ import {
   DEV_MARKET_WITH_POPUP_PERMISSION,
   marketplaceBuildDirectory,
 } from './marketplace-build.js';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { createServer as createPortServer } from 'node:net';
-import { mkdtemp, rm, writeFile, cp } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, cp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, expect, test } from '@playwright/test';
@@ -66,7 +66,7 @@ async function sendMarketplaceBridge(
   return page.evaluate(
     (input) =>
       new Promise((resolve) => {
-        const requestId = crypto.randomUUID();
+        const requestId = input.requestId;
         const timer = setTimeout(() => {
           window.removeEventListener('message', onMessage);
           resolve({ channel: 'timeout' });
@@ -103,6 +103,7 @@ async function sendMarketplaceBridge(
       }),
     {
       channel: MARKETPLACE_BRIDGE_CHANNEL,
+      requestId: randomUUID(),
       payload,
       providerId: options?.providerId,
       timeoutMs: options?.timeoutMs ?? 5000,
@@ -731,6 +732,121 @@ test('marketplace build wires the designated origin into the worker', async () =
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+for (const host of ['market.test', '192.168.10.42']) {
+  test(`selected HTTP market on ${host} supports reviewed installation`, async () => {
+    test.setTimeout(60000);
+    const directory = await mkdtemp(join(tmpdir(), 'agent-tabset-http-'));
+    const extensionPath = await stagedExtension(
+      directory,
+      MARKETPLACE_LOOPBACK_ORIGIN,
+    );
+    // Pre-grant the test market and the fixture adapter target in the isolated copy. Headless Chrome cannot
+    // accept the native permission prompt. Settings still selects the exact port.
+    const path = join(extensionPath, 'manifest.json');
+    const manifest = parse(
+      JsonObjectSchema,
+      JSON.parse(await readFile(path, 'utf8')),
+    );
+    await writeFile(
+      path,
+      JSON.stringify({
+        ...manifest,
+        host_permissions: [`http://${host}/*`, 'http://127.0.0.1/*'],
+      }),
+    );
+    const market = await startLoopbackMarketplace(
+      [await marketplaceAdapter('Fixture Adapter')],
+      await freePort(),
+    );
+    const origin = `http://${host}:${market.port}`;
+    const context = await chromium.launchPersistentContext(
+      join(directory, 'profile'),
+      {
+        executablePath: testBrowserExecutable(),
+        headless: true,
+        args: [
+          `--disable-extensions-except=${extensionPath}`,
+          `--load-extension=${extensionPath}`,
+          `--host-resolver-rules=MAP ${host} 127.0.0.1`,
+          '--no-proxy-server',
+        ],
+      },
+    );
+    try {
+      verifyTestBrowser(context);
+      const worker = await readyWorker(context);
+      const panel = await context.newPage();
+      await panel.goto(
+        `chrome-extension://${new URL(worker.url()).hostname}/sidepanel.html`,
+      );
+      const settings = await openSettings(panel);
+      await settings
+        .getByRole('link', { name: 'Advanced', exact: true })
+        .click();
+      const section = settings.getByRole('region', {
+        name: 'Marketplace download',
+      });
+      await section.getByLabel('Market address').fill(origin);
+      await section.getByRole('button', { name: 'Use this market' }).click();
+      await expect(section.locator('strong')).toHaveText(origin);
+      const page = await context.newPage();
+      await page.goto(`${origin}/adapters/fixture-adapter/`);
+      expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+      const query = { type: 'adapter.status', adapterId: 'fixture-adapter' };
+      const status = parse(
+        JsonObjectSchema,
+        await sendMarketplaceBridge(page, query),
+      );
+      expect(status).toMatchObject({
+        payload: { ok: true, installed: null, downloadPermission: true },
+      });
+      const providerId = status['providerId'];
+      if (typeof providerId !== 'string')
+        throw new Error('Missing provider ID');
+      const release = [...market.releases.values()][0];
+      if (!release) throw new Error('Missing release');
+      const offer = {
+        type: 'adapter.offer',
+        name: 'Fixture Adapter',
+        url: origin + release.packagePath,
+      };
+      expect(
+        await sendMarketplaceBridge(
+          page,
+          { ...offer, url: `http://${host}:1${release.packagePath}` },
+          { providerId },
+        ),
+      ).toMatchObject({
+        payload: { ok: false, code: 'ADAPTER_OFFER_REJECTED' },
+      });
+      expect(market.requests).toHaveLength(0);
+      expect(
+        await sendMarketplaceBridge(page, offer, { providerId }),
+      ).toMatchObject({ payload: { ok: true }, providerId });
+      expect(market.requests).toEqual([
+        { path: release.packagePath, method: 'GET' },
+      ]);
+      const review = await reviewFrame(page);
+      await review
+        .getByRole('button', { name: 'Install reviewed adapter', exact: true })
+        .click();
+      await expect(review.getByRole('status')).toContainText(
+        'Adapter installed',
+      );
+      expect(await sendMarketplaceBridge(page, query)).toMatchObject({
+        payload: {
+          ok: true,
+          installed: { packageDigest: release.packageDigest },
+        },
+      });
+    } finally {
+      await context.close();
+      await market.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
 
 // Real browser end-to-end verification using an explicit loopback development build
 // configured for the test server. Proves external messaging, detail-page status
