@@ -128,7 +128,9 @@ async function verticalSlice() {
       .toBeTruthy();
     const page = context.pages().find((page) => page.url() === `${origin}/`);
     if (!page) throw new Error('Fixture tab missing');
-    await expect(page.getByText('Native tools registered')).toBeVisible();
+    await expect(page.locator('#status')).toHaveText(
+      /^(Native tools registered for \/|原生工具已注册)$/,
+    );
     await expect(
       panel.getByRole('heading', { name: 'Native fixture task' }),
     ).toBeVisible();
@@ -490,7 +492,9 @@ async function verticalSlice() {
     ).toMatchObject({ code: 'WEBMCP_TOOL_NOT_FOUND' });
     const beforeNavigation = read.id;
     await page.reload();
-    await expect(page.getByText('Native tools registered')).toBeVisible();
+    await expect(page.locator('#status')).toHaveText(
+      /^(Native tools registered for \/|原生工具已注册)$/,
+    );
     expect(
       await mcp.call('browser_webmcp_call', {
         taskId: task.id,

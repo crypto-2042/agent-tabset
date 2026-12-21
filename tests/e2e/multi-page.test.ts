@@ -470,7 +470,7 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     const destinationUrl = `${origin}/b?order=ORD-1001`;
     await destinationPage.waitForURL(destinationUrl);
     await expect(destinationPage.locator('#status')).toHaveText(
-      'Native tools registered for /b',
+      /^(Native tools registered for \/b|原生工具已注册)$/,
     );
     const discovered = parse(
       ToolListResultSchema,

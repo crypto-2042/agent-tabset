@@ -791,8 +791,26 @@ for (const host of ['market.test', '192.168.10.42']) {
       await section.getByRole('button', { name: 'Use this market' }).click();
       await expect(section.locator('strong')).toHaveText(origin);
       const page = await context.newPage();
+      // The bridge checks the active market asynchronously before listening.
+      await page.addInitScript((channel) => {
+        window.addEventListener('message', (event) => {
+          const data: unknown = event.data;
+          if (
+            event.source === window &&
+            event.origin === location.origin &&
+            typeof data === 'object' &&
+            data !== null &&
+            Reflect.get(data, 'channel') === channel &&
+            Reflect.get(data, 'event') === 'ready'
+          )
+            performance.mark('marketplace-ready');
+        });
+      }, MARKETPLACE_BRIDGE_CHANNEL);
       await page.goto(`${origin}/adapters/fixture-adapter/`);
       expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
+      await page.waitForFunction(
+        () => performance.getEntriesByName('marketplace-ready').length > 0,
+      );
       const query = { type: 'adapter.status', adapterId: 'fixture-adapter' };
       const status = parse(
         JsonObjectSchema,

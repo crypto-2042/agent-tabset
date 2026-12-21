@@ -537,6 +537,7 @@ test('Gateway Playground keeps prompts and navigation on the local demo routes',
     const context = await chromium.launchPersistentContext(directory, {
       executablePath: testBrowserExecutable(),
       headless: true,
+      locale: 'en-US',
       args: ['--enable-features=WebMCPTesting'],
     });
     try {
