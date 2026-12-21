@@ -114,7 +114,7 @@ test('pairs a Gateway by discovery and refuses a foreign offer', async () => {
       .getByRole('button', { name: 'Connect local Gateway', exact: true })
       .click();
     await expect(settings.getByRole('alert').first()).toContainText(
-      'different extension',
+      'The assistant is paired with another extension.',
     );
     await expect(settings.getByLabel('Pairing offer')).toHaveCount(0);
     // Verify Site access works after jumping to `#section-site-access`, defaults to
@@ -465,7 +465,7 @@ test('rebinds a live discovery-paired Hub from the legacy fixture to dev-market 
       .getByRole('button', { name: 'Connect local Gateway', exact: true })
       .click();
     await expect(devSettings.getByRole('alert').first()).toContainText(
-      'different extension',
+      'The assistant is paired with another extension.',
     );
     await expect(devSettings.getByRole('alert').first()).toContainText(
       'agent-tabset rebind',
