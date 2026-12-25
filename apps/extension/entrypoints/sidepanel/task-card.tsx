@@ -20,7 +20,8 @@ import {
 const pauseExplanation: Record<PauseReason, Parameters<typeof t>[0]> = {
   AGENT_SWITCH:
     'The Gateway switched sessions or restarted for an upgrade. Return to the original agent to resume and rediscover tools.',
-  USER_REQUESTED: 'Paused by request. Resume when you are ready.',
+  USER_REQUESTED:
+    'Paused by request. Ask the original assistant to resume this task.',
   USER_CLOSED_WORKSPACE:
     'All tabs in this task were closed. Start a new task or delete this one.',
   GATEWAY_DISCONNECTED:
@@ -257,12 +258,10 @@ export function TaskCard({
   historyIncomplete,
   activityUnavailable,
   activityMore,
-  loadingActivity,
   activityError,
   debug,
   now,
   compact,
-  saved,
   revealFinished = false,
   indexed,
 }: {
@@ -274,12 +273,10 @@ export function TaskCard({
   historyIncomplete: boolean;
   activityUnavailable: boolean;
   activityMore: (() => void) | undefined;
-  loadingActivity: boolean;
   activityError: string;
   debug: boolean;
   now: number;
   compact: boolean;
-  saved?: string[] | undefined;
   revealFinished?: boolean;
   indexed?: IndexedTaskData;
 }) {
@@ -290,6 +287,9 @@ export function TaskCard({
   useEffect(() => {
     if (revealFinished) setExpanded(true);
   }, [revealFinished]);
+  useEffect(() => {
+    if (expanded) activityMore?.();
+  }, [expanded, activityMore]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => {
     if (!confirmDelete) return;
@@ -341,34 +341,6 @@ export function TaskCard({
       language,
     ],
   );
-  const [notice, setNotice] = useState('');
-  const currentPages = [
-    ...new Set(
-      attached.flatMap((tab) => {
-        const raw = descriptions.get(tab.tabId)?.url;
-        if (!raw) return [];
-        const url = new URL(raw);
-        return url.protocol === 'https:' || url.protocol === 'http:'
-          ? [url.origin + url.pathname]
-          : [];
-      }),
-    ),
-  ];
-  const pages =
-    saved ??
-    (currentPages.length
-      ? currentPages
-      : [
-          ...new Set(
-            taskEvents.flatMap((event) =>
-              event.type === 'TAB_OPENED' && event.origin
-                ? [event.origin + '/']
-                : [],
-            ),
-          ),
-        ]);
-  const missing = pages.filter((page) => !currentPages.includes(page));
-  const key = 'workspace:' + task.id;
   const lastActivity =
     indexed?.lastActivity ??
     taskEvents.reduce(
@@ -410,11 +382,13 @@ export function TaskCard({
     active: Boolean(progress),
   });
   const controls = taskControlActions(task.state.status);
-  const toggleAction = controls.includes('pause')
-    ? 'pause'
-    : task.state.status === 'PAUSED' && attached.length
-      ? 'resume'
-      : undefined;
+  const detailsLabel = compact
+    ? expanded
+      ? t('Hide task details')
+      : t('Show task details')
+    : expanded
+      ? t('Hide details')
+      : t('Task details');
   const controlVersion = `${task.updatedAt}:${task.title}:${task.state.status}:${task.owner.connectionId}:${hidden}`;
   const isTerminal =
     task.state.status === 'COMPLETED' || task.state.status === 'FAILED';
@@ -436,7 +410,7 @@ export function TaskCard({
             !step.toolCount),
       )
     : trace.steps;
-  const market = snapshot.marketplace?.origin;
+  const market = snapshot.marketplaces?.[0]?.origin;
   const missingTools =
     latestStep?.kind === 'discovery' &&
     !latestStep.navigationPending &&
@@ -474,7 +448,6 @@ export function TaskCard({
         </span>
         <div class="task-title">
           <h3>{task.title}</h3>
-          {saved && <small>{t('Pinned')}</small>}
           {compact && (
             <small class="task-summary-time">
               <span data-state={task.state.status}>{status.text}</span> ·{' '}
@@ -484,33 +457,30 @@ export function TaskCard({
             </small>
           )}
         </div>
-        {compact && (
-          <button
-            type="button"
-            id={`task-summary-${task.id}`}
-            class="task-expand"
-            aria-label={
-              expanded ? t('Hide task details') : t('Show task details')
-            }
-            aria-controls={`details-${task.id}`}
-            aria-expanded={expanded}
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleDetails();
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="m5 3 5 5-5 5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-        )}
+        <button
+          type="button"
+          id={`task-summary-${task.id}`}
+          class="task-expand"
+          aria-label={detailsLabel}
+          title={detailsLabel}
+          aria-controls={`details-${task.id}`}
+          aria-expanded={expanded}
+          onClick={(event) => {
+            event.stopPropagation();
+            toggleDetails();
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="m5 3 5 5-5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
       </div>
       {compact && task.state.status === 'COMPLETED' && task.summary && (
         <section
@@ -624,29 +594,6 @@ export function TaskCard({
             {t('Open Gateway settings')}
           </button>
         )}
-        {!compact &&
-          !progress &&
-          latestStep?.kind === 'tool_call' &&
-          latestStep.status === 'failed' &&
-          (latestStep.errorCode === 'OUTCOME_UNKNOWN' ||
-            latestStep.errorCode === 'REQUEST_TIMEOUT' ||
-            latestStep.errorCode === 'RESPONSE_TOO_LARGE') &&
-          attached.some((tab) => tab.tabId === latestStep.tabId) && (
-            <button
-              class="ghost"
-              disabled={busy}
-              onClick={() => {
-                void run({
-                  method: 'tab.control',
-                  taskId: task.id,
-                  tabId: latestStep.tabId,
-                  action: 'focus',
-                });
-              }}
-            >
-              {t('Open page to check the result')}
-            </button>
-          )}
         {action.feedback}
 
         {task.state.status === 'PAUSED' &&
@@ -655,40 +602,9 @@ export function TaskCard({
             <p>{t('No open tabs remain to resume this task.')}</p>
           )}
 
-        {!compact && (
-          <div class="task-actions" aria-label={t('Task controls')}>
-            {toggleAction && (
-              <button
-                class={
-                  toggleAction === 'resume' && !blockedPages.length
-                    ? 'primary'
-                    : ''
-                }
-                disabled={busy}
-                onClick={() => {
-                  void run({
-                    method: 'task.control',
-                    taskId: task.id,
-                    action: toggleAction,
-                  });
-                }}
-              >
-                {toggleAction === 'pause' ? t('Pause') : t('Resume')}
-              </button>
-            )}
-            <button
-              class="link-button"
-              aria-expanded={expanded}
-              aria-controls={`details-${task.id}`}
-              onClick={toggleDetails}
-            >
-              {expanded ? t('Hide details') : t('Task details')}
-            </button>
-          </div>
-        )}
         {debug && !compact && (
           <button
-            class="link-button task-activity-link"
+            class="link-button"
             type="button"
             aria-controls={`activity-${task.id}`}
             onClick={() => {
@@ -706,84 +622,6 @@ export function TaskCard({
           </button>
         )}
         <div id={`details-${task.id}`} hidden={!expanded}>
-          {expanded && !compact && (
-            <details class="workspace-actions">
-              <summary>{t('Save or restore workspace')}</summary>
-              <p>
-                {t(
-                  'Review paths before saving locally. Queries and fragments are removed.',
-                )}
-              </p>
-              {!saved && !currentPages.length && (
-                <p>{t('Only recorded site home pages are available.')}</p>
-              )}
-              <ol>
-                {pages.map((page) => (
-                  <li key={page}>{page}</li>
-                ))}
-              </ol>
-              <button
-                class="ghost"
-                disabled={!saved && pages.length > 20}
-                onClick={() => {
-                  void (
-                    saved
-                      ? chrome.storage.local.remove(key)
-                      : chrome.storage.local.set({ [key]: pages })
-                  ).catch(() => setNotice(t('Could not save workspace')));
-                }}
-              >
-                {saved ? t('Unpin and forget pages') : t('Pin and save pages')}
-              </button>
-              {task.state.status === 'PAUSED' &&
-                missing.length > 0 &&
-                missing.length <= 20 && (
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          t('Open missing pages in this paused task?') +
-                            '\n' +
-                            missing.join('\n'),
-                        )
-                      )
-                        void run({
-                          method: 'workspace.restore',
-                          taskId: task.id,
-                          pages: missing,
-                        });
-                    }}
-                  >
-                    {t('Restore missing pages')} ({missing.length})
-                  </button>
-                )}
-              <button
-                class="ghost"
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(
-                      t(
-                        'Create a new task with these pages and plan. Ask before acting.',
-                      ) +
-                        '\n' +
-                        JSON.stringify({
-                          title: task.title,
-                          plan: task.plan,
-                          pages,
-                        }),
-                    )
-                    .then(
-                      () => setNotice(t('Template copied')),
-                      () => setNotice(t('Copy failed')),
-                    )
-                }
-              >
-                {t('Copy task template')}
-              </button>
-              {notice && <p role="status">{notice}</p>}
-            </details>
-          )}
           <section aria-label={t('Task overview')}>
             {compact ? (
               task.description &&
@@ -838,30 +676,6 @@ export function TaskCard({
                             <small>{hostOf(detail.url)}</small>
                           )
                         )}
-                        {member.membership === 'attached' &&
-                          (task.state.status === 'RUNNING' ||
-                            task.state.status === 'PAUSED') && (
-                            <div class="action-row">
-                              {(['focus', 'close'] as const).map((control) => (
-                                <button
-                                  disabled={busy}
-                                  key={control}
-                                  onClick={() => {
-                                    void run({
-                                      method: 'tab.control',
-                                      taskId: task.id,
-                                      tabId: member.tabId,
-                                      action: control,
-                                    });
-                                  }}
-                                >
-                                  {control === 'focus'
-                                    ? t('Focus tab')
-                                    : t('Close tab')}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                       </li>
                     );
                   })}
@@ -914,15 +728,6 @@ export function TaskCard({
                     {t('Steps reflect the activity loaded for this task.')}
                   </small>
                 )}
-                {compact && activityMore && !debug && (
-                  <button
-                    class="link-button"
-                    disabled={loadingActivity}
-                    onClick={activityMore}
-                  >
-                    {t('Load older activity')}
-                  </button>
-                )}
                 {compact && activityError && !debug && (
                   <p role="alert">{activityError}</p>
                 )}
@@ -945,24 +750,6 @@ export function TaskCard({
               </section>
             )}
           </section>
-          {expanded && controls.includes('complete') && (
-            <div class="task-finish">
-              <ConfirmButton
-                label={t('Complete')}
-                version={controlVersion}
-                disabled={busy}
-                description={t('Open browser tabs will be kept.')}
-                onConfirm={() => {
-                  void run({
-                    method: 'task.control',
-                    taskId: task.id,
-                    action: 'complete',
-                  });
-                }}
-              />
-            </div>
-          )}
-
           {debug && (
             <details class="developer-details" ref={developerDetails}>
               <summary>{t('Developer details')}</summary>
@@ -1012,8 +799,7 @@ export function TaskCard({
               <Activity
                 events={taskEvents}
                 total={activityTotal}
-                loadMore={activityMore}
-                loading={loadingActivity}
+                incomplete={historyIncomplete}
                 error={activityError}
                 snapshot={snapshot}
                 task={task}
@@ -1021,45 +807,83 @@ export function TaskCard({
               />
             </details>
           )}
-        </div>
-        <div class="task-danger" hidden={!expanded}>
-          {confirmDelete ? (
-            <>
-              <div class="task-danger-actions">
-                <button
-                  class="primary"
-                  data-armed="true"
-                  disabled={action.busy}
-                  onClick={() => {
-                    setConfirmDelete(false);
-                    void action.run({ method: 'task.delete', taskId: task.id });
-                  }}
-                >
-                  {t('Confirm delete')}
-                </button>
-                <button
-                  class="ghost"
-                  disabled={action.busy}
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  {t('Cancel')}
-                </button>
-              </div>
-              <small>
-                {t(
-                  'Removes this task and closes tabs still in its group. This cannot be undone.',
+          {expanded && (
+            <footer class="task-footer">
+              {!confirmDelete && controls.includes('complete') && (
+                <div class="task-finish">
+                  <ConfirmButton
+                    label={t('Complete')}
+                    version={controlVersion}
+                    disabled={busy}
+                    description={t('Open browser tabs will be kept.')}
+                    onConfirm={() => {
+                      void run({
+                        method: 'task.control',
+                        taskId: task.id,
+                        action: 'complete',
+                      });
+                    }}
+                  />
+                </div>
+              )}
+              <div class="task-danger">
+                {confirmDelete ? (
+                  <>
+                    <div class="task-danger-actions">
+                      <button
+                        class="primary"
+                        data-armed="true"
+                        disabled={action.busy}
+                        onClick={() => {
+                          setConfirmDelete(false);
+                          void action.run({
+                            method: 'task.delete',
+                            taskId: task.id,
+                          });
+                        }}
+                      >
+                        {t('Confirm delete')}
+                      </button>
+                      <button
+                        class="ghost"
+                        disabled={action.busy}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        {t('Cancel')}
+                      </button>
+                    </div>
+                    <small>
+                      {t(
+                        'Removes this task and closes tabs still in its group. This cannot be undone.',
+                      )}
+                    </small>
+                  </>
+                ) : (
+                  <button
+                    class="task-delete"
+                    type="button"
+                    aria-label={t('Delete task')}
+                    title={t('Delete task')}
+                    disabled={busy}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <svg
+                      width="17"
+                      height="17"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7" />
+                    </svg>
+                  </button>
                 )}
-              </small>
-            </>
-          ) : (
-            <button
-              class="ink"
-              type="button"
-              disabled={action.busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              {t('Delete task')}
-            </button>
+              </div>
+            </footer>
           )}
         </div>
       </div>

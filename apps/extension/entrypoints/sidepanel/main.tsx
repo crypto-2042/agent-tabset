@@ -5,8 +5,6 @@ import { readPage } from '../../ui/panel-read.js';
 import { PanelRefresh } from '../../ui/panel-refresh.js';
 import { subscribeToPanelUpdates } from '../../ui/panel-updates.js';
 import {
-  WorkspacePagesSchema,
-  safeParse,
   MAX_LIST_ITEMS,
   MAX_TRACE_EVENTS,
   RuntimeFailure,
@@ -182,8 +180,10 @@ function Panel() {
         if (activityRevision.current !== page.data.revision) {
           next = { ...next, activity: page.data.items.slice().reverse() };
           activityRevision.current = page.data.revision;
-          setActivityCursor(page.data.nextCursor);
         }
+        // Refresh the expiring cursor while details are collapsed, without rewinding loaded pages.
+        if (next.activity.length === page.data.items.length)
+          setActivityCursor(page.data.nextCursor);
         setActivityTotal(page.data.total);
         setActivityError('');
       }
@@ -208,7 +208,12 @@ function Panel() {
       if (page.section !== 'activity' || revision !== activityRevision.current)
         return;
       const current = currentSnapshot.current;
-      if (!current || page.data.revision !== revision)
+      if (
+        !current ||
+        page.data.revision !== revision ||
+        !page.data.items.length ||
+        current.activity.length + page.data.items.length > page.data.total
+      )
         throw new RuntimeFailure('CURSOR_INVALID');
       const next = {
         ...current,
@@ -219,11 +224,12 @@ function Panel() {
       setSnapshot(next);
       setActivityCursor(page.data.nextCursor);
     } catch (cause) {
+      if (revision !== activityRevision.current) return;
       setActivityError(
         userError(safeError(cause), currentSnapshot.current?.debugMode),
       );
       activityRevision.current = '';
-      void refreshRef.current?.request(['activity']);
+      setActivityCursor(undefined);
     } finally {
       activityLoading.current = false;
       setLoadingActivity(false);
@@ -237,40 +243,10 @@ function Panel() {
   const isFinished = (task: PanelSnapshot['tasks'][number]) =>
     task.state.status === 'COMPLETED' || task.state.status === 'FAILED';
   const tasks = snapshot?.tasks ?? [];
-  const [saved, setSaved] = useState<Map<string, string[]>>(new Map());
-  const ids = tasks.map((task) => task.id).join(',');
-  useEffect(() => {
-    if (!ids) return;
-    let live = true;
-    const keys = ids.split(',').map((id) => 'workspace:' + id);
-    const read = () =>
-      void chrome.storage.local
-        .get(keys)
-        .then((data) => {
-          if (!live) return;
-          const next = new Map<string, string[]>();
-          for (const key of keys) {
-            const pages = safeParse(WorkspacePagesSchema, data[key]);
-            if (pages.success) next.set(key.slice(10), pages.output);
-          }
-          setSaved(next);
-        })
-        .catch(() => {});
-    const change = (changes: Record<string, unknown>) => {
-      if (keys.some((key) => key in changes)) read();
-    };
-    read();
-    chrome.storage.local.onChanged.addListener(change);
-    return () => {
-      live = false;
-      chrome.storage.local.onChanged.removeListener(change);
-    };
-  }, [ids]);
-  const rank = (id: string) => Number(saved.has(id));
   const activeTasks = tasks.filter((task) => !isFinished(task));
   const finishedTasks = tasks
     .filter(isFinished)
-    .sort((a, b) => rank(b.id) - rank(a.id) || b.updatedAt - a.updatedAt);
+    .sort((a, b) => b.updatedAt - a.updatedAt);
   const taskTab =
     selectedTaskTab ??
     (activeTasks.length === 0 && finishedTasks.length > 0
@@ -369,7 +345,6 @@ function Panel() {
       <TaskCard
         key={task.id}
         task={task}
-        saved={saved.get(task.id)}
         snapshot={snapshot}
         send={send}
         hidden={false}
@@ -381,13 +356,10 @@ function Panel() {
         }
         activityUnavailable={Boolean(activityError)}
         activityMore={
-          activityCursor
-            ? () => {
-                void olderActivity();
-              }
+          activityCursor && !loadingActivity && !activityError
+            ? () => void olderActivity()
             : undefined
         }
-        loadingActivity={loadingActivity}
         activityError={activityError}
         debug={snapshot.debugMode}
         now={now}
@@ -493,7 +465,7 @@ function Panel() {
             <p class="empty-copy">
               {connection === 'connected'
                 ? t(
-                    'Ask your AI assistant to open a page. You can follow its progress and pause it here.',
+                    'Ask your AI assistant to open a page. Follow its progress here.',
                   )
                 : snapshot.paired
                   ? t('Open your AI assistant to reconnect.')
@@ -563,10 +535,7 @@ function Panel() {
             )}
             {taskTab === 'active' &&
               activeTasks
-                .sort(
-                  (a, b) =>
-                    rank(b.id) - rank(a.id) || b.createdAt - a.createdAt,
-                )
+                .sort((a, b) => b.createdAt - a.createdAt)
                 .map((task) => renderTask(task))}
             {taskTab === 'finished' && !finishedTasks.length && (
               <div class="empty-card">
@@ -576,7 +545,6 @@ function Panel() {
             {taskTab === 'finished' && !!finishedTasks.length && !oversized && (
               <History
                 tasks={finishedTasks}
-                saved={saved}
                 renderTask={(task) => renderTask(task, true)}
                 refresh={() => void readRef.current(['live'])}
               />

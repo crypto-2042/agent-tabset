@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-AgentTabset gives MCP agents a workspace in your Chrome session. Each task has its own tab group. An agent can discover and call structured tools from native WebMCP pages or reviewed adapters. You can inspect, pause and finish work in the side panel.
+AgentTabset gives MCP agents a workspace in your Chrome session. Each task has its own tab group. An agent can discover and call structured tools from native WebMCP pages or reviewed adapters. You can inspect and finish work in the side panel.
 
 [Install](#install-both-components) · [Try a task](#try-a-task) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Develop](#develop)
 
@@ -131,7 +131,7 @@ Start a new client session and ask it to call `browser_status`. Open the Chrome 
 
 After connecting, open the toolbar popup and select **Try the Playground with sample data**. In Chrome with native WebMCP, copy the first prompt to your paired assistant. Review site access if prompted and watch the value change from 42 to 43 in the new task tab. Try a simulated two-page checkout or a paginated search next. No separate development server or sign-in is needed.
 
-On other sites, **Page capabilities** previews examples and counts tools that may change data. The preview grants no access and risk labels rely on unverified declarations. Expand **Create a page prompt**, check the path for private data and select **Copy prompt**. Credentials, query strings and fragments are removed, which can change the destination. Paste the prompt into your assistant to discover tools in a new task and wait for instructions.
+On other sites, open the popup to inspect tools and their declared risk. The preview grants no access. Select **Page prompt** beside the hostname to edit the instructions. Check the path below the editor for private data before selecting **Copy prompt**. The copied text includes the displayed URL without credentials, query or fragment, which can change the destination. The default prompt asks your assistant to discover tools in a new task and wait for instructions.
 
 ## Inspect tools and follow a task
 
@@ -147,15 +147,14 @@ flowchart LR
 
 - **Toolbar badge** counts native WebMCP tools on the active page, plus any adapter tools already discovered for its task. Pages outside tasks can show a count when Chrome allows site access. Click the extension icon for a temporary preview, or refresh the popup if the page registered tools later. Previewing neither runs tools nor creates a task.
 - The Native and Market tabs show tool counts. The number in parentheses after Market counts matching installed adapters. Disabled adapters count as installed but contribute no tools. Refresh the index and check Adapters for newer releases. Review permission changes before accepting a package.
-- **Active** tasks can be paused directly. Pausing blocks further browser actions and attempts to cancel pending requests. Changes already made remain in place. After resuming, the assistant must rediscover tools. To finish manually, open **Task details** and confirm **Complete**. Pages stay open.
+- Ask the original assistant to pause or resume an **Active** task. Pausing blocks further browser actions and attempts to cancel pending requests. Changes already made remain in place. After resuming, the assistant must rediscover tools. Select the arrow beside the task title to inspect pages, plans and execution steps. Confirm **Complete** to finish manually and keep the tabs open.
 - **Finished** tasks show the goal, the assistant's plan when supplied, recorded browser steps and a page list for multi-page tasks. To continue, ask the original assistant session to resume the task while at least one tab remains attached. Deleting an individual task closes tabs still in its group.
 
-### Results and workspace recovery
+### Results and task history
 
 An assistant may include a result summary of up to 500 characters when completing a task. Finished tasks label this text as assistant-provided. It persists in local history until the task resumes or is removed. Omit secrets and private data. Manual completion and older clients do not generate summaries. Update both the extension and plugin to use the new optional field.
 
-- Expand **Save or restore workspace** on an active task. Finished cards show a numbered timeline. Continue work from your original assistant session. Review paths before pinning. Up to 20 distinct paths are saved locally without query strings or fragments. Paths can still contain sensitive data. Search history by saved hostname.
-- Confirm missing pages to reopen them in a paused task. Without a saved list or open tabs only site roots from loaded events are available. Form state depends on the site. Copy the task template to ask an assistant to start fresh.
+Expanding details loads retained activity automatically. Finished tasks appear newest first and can be filtered by title, assistant and date. To delete one task, select the trash icon at the bottom of its details and confirm.
 
 ## Settings
 
@@ -171,7 +170,9 @@ Open Settings with the gear in the toolbar popup or side panel. Success messages
 
 ### Find and review adapters
 
-In **Settings → Advanced** enter the HTTP or HTTPS origin of a compatible WebMCP Market (for example, `http://192.168.1.5:4173`), select **Use this market** and grant access. One market is active at a time. Reload existing market pages after switching. Revoke access through Chrome site permissions. With marketplace downloads allowed, select **Refresh adapter index** to cache the public catalog. Reopen the popup on a matching host to see up to three suggestions when no installed adapter applies. Open a listing to review it. Refresh again for catalog changes.
+In **Settings → Advanced**, enter the HTTP or HTTPS origin of a compatible WebMCP Market (for example, `http://192.168.1.5:4173`), select **Add market** and grant access. Up to 16 markets can be listed together. Select **Allow downloads** for an existing site that needs permission. Reload any already open market pages. Removing a market preserves shared Chrome permissions. Revoke them separately under **Site access** or in Chrome.
+
+Select **Check for updates** on a market to refresh its public catalog. Review available updates under **Adapters**. Reopen the popup on a matching host to see up to three suggestions across enabled markets when no installed adapter applies. Check the source before opening a listing.
 
 Choose Install on a market listing to review the package in the same tab. Press Esc to cancel. A short confirmation appears after installation. If another permission is needed, the dialog keeps the instructions visible.
 
@@ -191,7 +192,7 @@ Advanced settings can separate new windows by assistant session. Chrome login st
 | Always activate   | Select target tab | Select target tab                   |
 | Prefer background | Keep selected tab | Keep selected tab                   |
 
-Tool calls never request window focus. The side panel's **Focus tab** action and explicit `browser_tab_focus` requests bring the window forward. Chrome and websites can still select tabs themselves. Read-only hints do not restrict site permissions. If a tool needs a visible page, verify the previous outcome before considering another attempt.
+Tool calls never request window focus. Explicit `browser_tab_focus` requests bring the window forward. Chrome and websites can still select tabs themselves. Read-only hints do not restrict site permissions. If a tool needs a visible page, verify the previous outcome before considering another attempt.
 
 ## Troubleshooting
 
@@ -206,7 +207,7 @@ Open **Settings → Gateway** to check pairing, local connection, assistant auth
 
 Gateway diagnostics appear automatically. After a disconnect, check the reason, retry count and next attempt time. Continue with the original owner and rediscover tools.
 
-After a timeout or ambiguous submission, **Open page to check the result** focuses the original attached task page without repeating the action. Verify what happened before continuing.
+After a timeout or ambiguous submission, switch to the original tab in the task’s Chrome group and verify the result before continuing. Avoid submitting again.
 
 **Troubleshooting** starts in **Settings → Advanced → Show developer details**. Failed steps show the stage, original code, recognized exception type and whether the tab was selected in its window at dispatch. Older records may lack these fields. Choose **Open task activity → Event log** on a task. Filter by tool name, call ID or error code, or select **Errors only**. The log shows one JSON record per loaded event. Review tool names and identifiers before sharing. Debug mode also enables local adapter imports.
 

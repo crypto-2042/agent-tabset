@@ -275,12 +275,12 @@ test('Marketplace HTTPS handoff → staged review → installed provenance', asy
     await expect(download).toContainText(marketplace.origin);
     await download
       .getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
+        name: 'Allow downloads',
         exact: true,
       })
       .click();
     await expect(
-      download.getByRole('button', { name: 'Refresh adapter index' }),
+      download.getByRole('button', { name: 'Check for updates' }),
     ).toBeVisible();
     await closeSettings(panel);
 
@@ -628,12 +628,12 @@ test('marketplace build wires the designated origin into the worker', async () =
     const response = parse(PanelResponseSchema, snapshot);
     expect(response.ok).toBe(true);
     if (response.ok) {
-      expect(response.snapshot.marketplace).toEqual({
-        choices: ['https://market.example'],
-        origin: 'https://market.example',
-        packagePathPrefix: '/packages/',
-        downloadEnabled: false,
-      });
+      expect(response.snapshot.marketplaces).toEqual([
+        {
+          origin: 'https://market.example',
+          downloadEnabled: false,
+        },
+      ]);
       expect(response.snapshot.pendingAdapterOffer).toBeUndefined();
     }
     const settings = await openSettings(panel);
@@ -651,7 +651,7 @@ test('marketplace build wires the designated origin into the worker', async () =
     });
     await expect(
       download.getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
+        name: 'Allow downloads',
         exact: true,
       }),
     ).toBeVisible();
@@ -670,25 +670,46 @@ test('marketplace build wires the designated origin into the worker', async () =
     await settings.bringToFront();
     await download
       .getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
+        name: 'Allow downloads',
         exact: true,
       })
       .click();
     await expect(
       download.getByRole('button', {
-        name: 'Refresh adapter index',
+        name: 'Check for updates',
         exact: true,
       }),
     ).toBeVisible({ timeout: 10000 });
     const address = download.getByLabel('Market address');
     await address.fill('http://second.example/path');
-    await download.getByRole('button', { name: 'Use this market' }).click();
+    await download.getByRole('button', { name: 'Add market' }).click();
     await expect(download.getByRole('alert')).toBeVisible();
     await address.fill('http://second.example:4173');
-    await download.getByRole('button', { name: 'Use this market' }).click();
-    await expect(download.locator('strong')).toHaveText(
-      'http://second.example:4173',
-    );
+    await download.getByRole('button', { name: 'Add market' }).click();
+    const rows = download.getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(
+      rows.getByRole('button', { name: 'Check for updates' }),
+    ).toHaveCount(2);
+    const second = rows.filter({ hasText: 'http://second.example:4173' });
+    await expect(second).toBeVisible();
+    const inputBox = await address.boundingBox();
+    const addBox = await download
+      .getByRole('button', { name: 'Add market' })
+      .boundingBox();
+    expect(inputBox?.y).toBe(addBox?.y);
+    await settings.screenshot({
+      path: test.info().outputPath('advanced.png'),
+      fullPage: true,
+    });
+    await settings.setViewportSize({ width: 360, height: 740 });
+    await settings.emulateMedia({ colorScheme: 'dark' });
+    await expect(settings.locator('html')).toHaveJSProperty('scrollWidth', 360);
+    await settings.screenshot({
+      path: test.info().outputPath('advanced-narrow.png'),
+      fullPage: true,
+    });
+    await settings.setViewportSize({ width: 1100, height: 880 });
     await expect
       .poll(() =>
         worker.evaluate(
@@ -703,17 +724,32 @@ test('marketplace build wires the designated origin into the worker', async () =
       'http://second.example:4173/catalog/v1/index.json',
       (route) => route.fulfill({ json: { schemaVersion: 1, entries: [] } }),
     );
-    await download
-      .getByRole('button', { name: 'Refresh adapter index' })
-      .click();
+    await second.getByRole('button', { name: 'Check for updates' }).click();
     await expect(
       download.getByText('No active adapters in this index'),
     ).toBeVisible();
     await address.fill('https://market.example');
-    await download.getByRole('button', { name: 'Use this market' }).click();
-    await expect(download.locator('strong')).toHaveText(
-      'https://market.example',
+    await download.getByRole('button', { name: 'Add market' }).click();
+    await expect(download.getByRole('alert')).toHaveText(
+      'This market is already listed.',
     );
+    await expect(rows).toHaveCount(2);
+    await settings.reload();
+    await expect(second).toBeVisible();
+    expect(
+      await panel.evaluate(
+        "chrome.runtime.sendMessage({method:'marketplace.remove',origin:'http://second.example:4173'})",
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'INVALID_ARGUMENT' } });
+    await second.getByRole('button', { name: 'Remove', exact: true }).click();
+    await second.getByRole('button', { name: 'Confirm remove' }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('https://market.example');
+    expect(
+      await worker.evaluate(
+        "chrome.scripting.getRegisteredContentScripts({ids:['selected-market']})",
+      ),
+    ).toEqual([]);
     await expect(
       download.getByRole('button', { name: 'Stop marketplace downloads' }),
     ).toHaveCount(0);
@@ -722,7 +758,7 @@ test('marketplace build wires the designated origin into the worker', async () =
     );
     await expect(
       download.getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
+        name: 'Allow downloads',
         exact: true,
       }),
     ).toBeVisible({ timeout: 10000 });
@@ -788,8 +824,13 @@ for (const host of ['market.test', '192.168.10.42']) {
         name: 'Marketplace download',
       });
       await section.getByLabel('Market address').fill(origin);
-      await section.getByRole('button', { name: 'Use this market' }).click();
-      await expect(section.locator('strong')).toHaveText(origin);
+      await section.getByRole('button', { name: 'Add market' }).click();
+      await expect(section.getByText(origin, { exact: true })).toBeVisible();
+      await section
+        .getByLabel('Market address')
+        .fill('http://127.0.0.1:' + market.port);
+      await section.getByRole('button', { name: 'Add market' }).click();
+      await expect(section.getByRole('listitem')).toHaveCount(3);
       const page = await context.newPage();
       // The bridge checks the active market asynchronously before listening.
       await page.addInitScript((channel) => {
@@ -858,6 +899,46 @@ for (const host of ['market.test', '192.168.10.42']) {
           installed: { packageDigest: release.packageDigest },
         },
       });
+      await settings.bringToFront();
+      await settings.route('**/catalog/v1/index.json', (route) =>
+        route.fulfill({
+          json: {
+            schemaVersion: 1,
+            entries: [
+              {
+                kind: 'adapter',
+                status: 'active',
+                domains: ['example.test'],
+                title: 'Fixture Adapter',
+                detailPath: '/adapters/fixture-adapter/',
+                detail: { recommendedVersion: '9.0.0' },
+              },
+            ],
+          },
+        }),
+      );
+      const row = section.getByRole('listitem').filter({ hasText: origin });
+      const other = section
+        .getByRole('listitem')
+        .filter({ hasText: 'http://127.0.0.1:' + market.port });
+      await other.getByRole('button', { name: 'Check for updates' }).click();
+      await expect(other.getByRole('status')).toHaveText(
+        'No adapter updates found.',
+      );
+      await row.getByRole('button', { name: 'Check for updates' }).click();
+      await expect(row.getByRole('status')).toHaveText(
+        'Updates available. Review them in Adapters.',
+      );
+      await settings
+        .getByRole('link', { name: 'Adapters', exact: true })
+        .click();
+      const update = settings.getByRole('button', {
+        name: 'Review available update',
+      });
+      await expect(update).toHaveCount(1);
+      await expect(settings.locator('p').filter({ has: update })).toContainText(
+        origin,
+      );
     } finally {
       await context.close();
       await market.close();
@@ -1417,7 +1498,7 @@ async function loopbackHandoff(schemaVersion: 1 | 2 | 3) {
     );
     await expect(
       download.getByRole('button', {
-        name: 'Allow downloading packages from this marketplace',
+        name: 'Allow downloads',
         exact: true,
       }),
     ).toBeVisible({ timeout: 10000 });

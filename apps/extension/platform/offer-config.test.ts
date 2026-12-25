@@ -7,9 +7,32 @@ import {
   offerPermissionPattern,
   parseOfferOrigin,
   resolveMarketplaceOrigin,
+  restoreMarketSites,
 } from './offer-config.js';
 
 describe('marketplace origin configuration', () => {
+  it('restores multiple markets without activating legacy history or removed sites', () => {
+    const first = 'https://market.example';
+    const second = 'http://second.example:4173';
+    const sites = [
+      { origin: first, enabled: true },
+      { origin: second, enabled: true },
+    ];
+    expect(restoreMarketSites(undefined, undefined, first)).toEqual([sites[0]]);
+    expect(restoreMarketSites(undefined, [first, second], first)).toEqual([
+      sites[0],
+      { origin: second, enabled: false },
+    ]);
+    expect(restoreMarketSites(sites, [first], first)).toEqual(sites);
+    for (const invalid of [
+      [],
+      [sites[0], sites[0]],
+      [{ origin: second + '/path', enabled: true }],
+      [{ origin: first, enabled: 'true' }],
+    ]) {
+      expect(restoreMarketSites(invalid, [first], first)).toEqual([]);
+    }
+  });
   it('treats an absent or blank value as an unconfigured source', () => {
     expect(parseOfferOrigin(undefined)).toBeUndefined();
     expect(parseOfferOrigin('')).toBeUndefined();

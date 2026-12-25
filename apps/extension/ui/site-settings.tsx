@@ -1,4 +1,5 @@
-import { refreshCatalog } from '../platform/catalog.js';
+import { availableUpdates, refreshCatalog } from '../platform/catalog.js';
+import { readAdapters } from './panel-read.js';
 import { Modal } from './modal.js';
 import { t } from './i18n.js';
 import { Pagination } from './pagination.js';
@@ -7,6 +8,7 @@ import type { PanelSend } from './actions.js';
 import { useState } from 'preact/hooks';
 import {
   ALL_SITE_ORIGINS,
+  MAX_MARKETS,
   SiteGrantSchema,
   safeParse,
   siteGrantPattern,
@@ -36,135 +38,183 @@ export function wideSiteLabel(
 }
 
 export function MarketplaceDownload({
-  marketplace,
+  markets,
   send,
-  refreshLive,
 }: {
-  marketplace: PanelLiveSnapshot['marketplace'];
+  markets: PanelLiveSnapshot['marketplaces'];
   send: PanelSend;
-  refreshLive: () => Promise<void>;
 }) {
-  const action = useAction(send);
   const [error, setError] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [requesting, setRequesting] = useState(false);
+  const [refreshing, setRefreshing] = useState('');
+  const [notice, setNotice] = useState<{ origin: string; message: string }>();
   const [candidate, setCandidate] = useState('');
-  if (!marketplace) return null;
-  const { origin, downloadEnabled } = marketplace;
-  function allow(value: string) {
+  if (!markets) return null;
+  const busy = requesting || !!refreshing;
+
+  async function remove(origin: string) {
     setError('');
-    setNotice('');
-    let next: string | undefined;
+    setNotice(undefined);
+    setRequesting(true);
     try {
-      next = parseOfferOrigin(value.trim().replace(/\/$/, ''), {
+      await send({ method: 'marketplace.remove', origin }, setError);
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  async function allow(value: string, adding: boolean) {
+    setError('');
+    setNotice(undefined);
+    let origin: string | undefined;
+    try {
+      origin = parseOfferOrigin(value.trim().replace(/\/$/, ''), {
         allowHttp: true,
       });
     } catch {
-      next = undefined;
+      origin = undefined;
     }
-    if (!next) {
-      setError(t('Enter an HTTP or HTTPS site origin without a path.'));
-      return;
+    if (!origin)
+      return setError(t('Enter an HTTP or HTTPS site origin without a path.'));
+    if (adding && markets?.some((site) => site.origin === origin))
+      return setError(t('This market is already listed.'));
+    setRequesting(true);
+    try {
+      const granted = await chrome.permissions.request({
+        origins: [offerPermissionPattern(origin)],
+      });
+      if (!granted)
+        return setError(t('Marketplace download access was not granted.'));
+      if (
+        (await send({ method: 'marketplace.select', origin }, setError)) &&
+        adding
+      )
+        setCandidate('');
+    } catch {
+      setError(t('Marketplace download access could not be requested.'));
+    } finally {
+      setRequesting(false);
     }
-    const selected = next;
-    void chrome.permissions
-      .request({ origins: [offerPermissionPattern(selected)] })
-      .then(async (granted) => {
-        if (!granted) {
-          setError(t('Marketplace download access was not granted.'));
-          return;
-        }
-        if (
-          await action.run({ method: 'marketplace.select', origin: selected })
-        ) {
-          setCandidate('');
-          await refreshLive();
-        }
-      })
-      .catch(() =>
-        setError(t('Marketplace download access could not be requested.')),
-      );
   }
+
+  async function check(origin: string) {
+    setRefreshing(origin);
+    setNotice(undefined);
+    setError('');
+    try {
+      const catalog = await refreshCatalog(origin);
+      // An install in a market tab can finish before Settings receives its notification.
+      const adapters = await readAdapters();
+      const active = catalog.entries.some(
+        (item) => item.kind === 'adapter' && item.status === 'active',
+      );
+      setNotice({
+        origin,
+        message: !active
+          ? t('No active adapters in this index')
+          : !adapters.length
+            ? t('Adapter index updated')
+            : availableUpdates(origin, catalog, adapters).length
+              ? t('Updates available. Review them in Adapters.')
+              : t('No adapter updates found.'),
+      });
+    } catch {
+      setNotice({ origin, message: t('Could not refresh the adapter index') });
+    } finally {
+      setRefreshing('');
+    }
+  }
+
   return (
     <section id="section-marketplace" aria-label={t('Marketplace download')}>
       <h2>{t('Marketplace download')}</h2>
       <p>
-        {t('Allow packages from')} <strong>{origin}</strong>
         {t(
-          '. AgentTabset checks each download and opens a separate review window before installation.',
+          'Each market needs download access. You review every package before installation.',
         )}
       </p>
-      {origin.startsWith('http://') && (
-        <p class="notice-inline">
-          {t('HTTP downloads can be tampered with in transit.')}
-        </p>
-      )}
-      <label>
-        {t('Market address')}
+      <form
+        class="market-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && candidate.trim() && markets.length < MAX_MARKETS)
+            void allow(candidate, true);
+        }}
+      >
         <input
           type="url"
-          list="market-sites"
-          placeholder="https://market.example"
+          aria-label={t('Market address')}
+          placeholder="https://example.com"
+          autoComplete="off"
+          spellcheck={false}
           value={candidate}
-          onInput={(event) => setCandidate(event.currentTarget.value)}
+          disabled={requesting || markets.length >= MAX_MARKETS}
+          onInput={(event) => {
+            setCandidate(event.currentTarget.value);
+            setError('');
+          }}
         />
-      </label>
-      <datalist id="market-sites">
-        {marketplace.choices?.map((site) => (
-          <option key={site} value={site} />
-        ))}
-      </datalist>
-      <button
-        class="ghost"
-        disabled={action.busy || refreshing || !candidate.trim()}
-        onClick={() => allow(candidate)}
-      >
-        {t('Use this market')}
-      </button>
-      {downloadEnabled && (
-        <>
-          <p>
-            {t(
-              'Refresh recommendations and check for adapter updates. Site matching stays local.',
-            )}
-          </p>
-          <button
-            class="ghost"
-            disabled={refreshing || action.busy}
-            onClick={() => {
-              setRefreshing(true);
-              setNotice('');
-              void refreshCatalog(origin)
-                .then(
-                  (found) =>
-                    setNotice(
-                      found
-                        ? t('Adapter index updated')
-                        : t('No active adapters in this index'),
-                    ),
-                  () => setNotice(t('Could not refresh the adapter index')),
-                )
-                .finally(() => setRefreshing(false));
-            }}
-          >
-            {t('Refresh adapter index')}
-          </button>
-          {notice && <p role="status">{notice}</p>}
-        </>
+        <button
+          type="submit"
+          class="primary"
+          disabled={busy || !candidate.trim() || markets.length >= MAX_MARKETS}
+        >
+          {t('Add market')}
+        </button>
+      </form>
+      {markets.length >= MAX_MARKETS && (
+        <p>{t('Remove a market to add another.')}</p>
       )}
       {error && <p role="alert">{error}</p>}
-      {action.feedback}
-      <div class="action-row">
-        {!downloadEnabled && (
-          <button
-            class="ghost"
-            disabled={action.busy}
-            onClick={() => allow(origin)}
-          >
-            {t('Allow downloading packages from this marketplace')}
-          </button>
-        )}
-      </div>
+      <ul class="market-list">
+        {markets.map(({ origin, downloadEnabled }) => (
+          <li key={origin} class="settings-card-row">
+            <div class="settings-card-info">
+              <strong>{origin}</strong>
+              {origin.startsWith('http://') && (
+                <small class="market-warning">
+                  {t('HTTP downloads can be tampered with in transit.')}
+                </small>
+              )}
+              {notice?.origin === origin && (
+                <small role="status">{notice.message}</small>
+              )}
+            </div>
+            <div class="action-row">
+              <button
+                class="ghost"
+                disabled={busy}
+                onClick={() =>
+                  downloadEnabled
+                    ? void check(origin)
+                    : void allow(origin, false)
+                }
+              >
+                {downloadEnabled
+                  ? refreshing === origin
+                    ? t('Checking…')
+                    : t('Check for updates')
+                  : t('Allow downloads')}
+              </button>
+              <ConfirmButton
+                label={t('Remove')}
+                version={origin}
+                disabled={busy}
+                description={t('Chrome site access stays unchanged.')}
+                onConfirm={() => void remove(origin)}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {markets.some((site) => site.downloadEnabled) && (
+        <small>
+          {t(
+            'Refresh recommendations and check for adapter updates. Site matching stays local.',
+          )}
+        </small>
+      )}
     </section>
   );
 }

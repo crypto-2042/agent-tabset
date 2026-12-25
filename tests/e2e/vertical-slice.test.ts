@@ -1,9 +1,4 @@
-import {
-  showTaskDetails,
-  loadAllActivity,
-  pairByFile,
-  setDebugMode,
-} from './panel-helpers.js';
+import { showTaskDetails, pairByFile, setDebugMode } from './panel-helpers.js';
 import { testBrowserExecutable, verifyTestBrowser } from './browser.js';
 import { DEV_MARKET_WITH_POPUP_PERMISSION } from './marketplace-build.js';
 import { createServer } from 'node:http';
@@ -397,7 +392,13 @@ async function verticalSlice() {
       }),
     ).toMatchObject({ code: 'TASK_PAUSED' });
     await panel.bringToFront();
-    await taskCard.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(taskCard.getByText('Paused', { exact: true })).toBeVisible();
+    await expect(
+      taskCard.getByRole('button', { name: 'Resume', exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await mcp.call('browser_task_resume', { taskId: task.id }),
+    ).toMatchObject({ task: { state: { status: 'RUNNING' } } });
     await expect(taskCard).toContainText('Waiting for browser activity');
     expect(
       await mcp.call('browser_webmcp_call', {
@@ -417,7 +418,9 @@ async function verticalSlice() {
     if (!read) throw new Error('Missing resumed native tool');
 
     await showTaskDetails(taskCard, 'Activity');
-    await loadAllActivity(taskCard);
+    await expect(
+      taskCard.getByRole('button', { name: 'Load older activity' }),
+    ).toHaveCount(0);
     const taskActivity = taskCard.getByLabel('Activity', { exact: true });
     await expect(taskActivity).toContainText('read_value');
     await expect(taskActivity).toContainText('completed');

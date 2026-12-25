@@ -56,7 +56,7 @@ it('refreshes the public index without cookies and matches offline', async () =>
     },
   });
   try {
-    expect(await refreshCatalog(origin)).toBe(true);
+    expect(await refreshCatalog(origin)).toEqual(index);
     expect(request).toHaveBeenCalledExactlyOnceWith(
       origin + '/catalog/v1/index.json',
       expect.objectContaining({

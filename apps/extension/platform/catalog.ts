@@ -1,5 +1,10 @@
-import { CatalogSchema, parse, safeParse } from '@agent-tabset/protocol';
-import type { Catalog } from '@agent-tabset/protocol';
+import {
+  CatalogSchema,
+  compareAdapterVersions,
+  parse,
+  safeParse,
+} from '@agent-tabset/protocol';
+import type { AdapterView, Catalog } from '@agent-tabset/protocol';
 
 export function matches(catalog: Catalog, host: string) {
   return catalog.entries
@@ -48,7 +53,30 @@ export async function refreshCatalog(origin: string) {
   }
   const catalog = parse(CatalogSchema, JSON.parse(text + decoder.decode()));
   await chrome.storage.local.set({ ['catalog:' + origin]: catalog });
-  return catalog.entries.some(
-    (item) => item.kind === 'adapter' && item.status === 'active',
-  );
+  return catalog;
+}
+
+export function availableUpdates(
+  origin: string,
+  catalog: Catalog,
+  adapters: AdapterView[],
+) {
+  return adapters.flatMap(({ manifest, provenance }) => {
+    if (provenance.kind === 'marketplace' && provenance.origin !== origin)
+      return [];
+    const entry = catalog.entries.find(
+      (item) =>
+        item.kind === 'adapter' &&
+        item.status === 'active' &&
+        item.detailPath === '/adapters/' + manifest.id + '/',
+    );
+    const version = entry?.detail?.recommendedVersion;
+    if (
+      !entry ||
+      !version ||
+      compareAdapterVersions(version, manifest.version) <= 0
+    )
+      return [];
+    return [{ manifest, version, url: origin + entry.detailPath }];
+  });
 }

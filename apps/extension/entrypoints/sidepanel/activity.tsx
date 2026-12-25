@@ -354,8 +354,7 @@ export function Activity({
   snapshot,
   task,
   taskScoped = false,
-  loadMore,
-  loading = false,
+  incomplete,
   error,
 }: {
   events: TraceEvent[];
@@ -363,8 +362,7 @@ export function Activity({
   snapshot?: PanelSnapshot | undefined;
   task?: TaskDto | undefined;
   taskScoped?: boolean;
-  loadMore?: (() => void) | undefined;
-  loading?: boolean;
+  incomplete: boolean;
   error?: string;
 }) {
   const tabDetails = useMemo(
@@ -515,21 +513,9 @@ export function Activity({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      {loadMore && (
-        <div>
-          {taskScoped && (
-            <small>
-              {t('Older activity is available and has not been loaded.')}
-            </small>
-          )}
-          <button type="button" disabled={loading} onClick={loadMore}>
-            {t('Load older activity')}
-          </button>
-        </div>
-      )}
       {!events.length && !error && (
         <p>
-          {loadMore || total >= MAX_TRACE_EVENTS
+          {incomplete
             ? t('No events for this task in the loaded activity.')
             : t('No activity yet.')}
         </p>

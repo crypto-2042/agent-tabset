@@ -1,5 +1,6 @@
-import { readCatalog } from '../platform/catalog.js';
-import { compareAdapterVersions, type Catalog } from '@agent-tabset/protocol';
+import { useCatalogs } from './use-catalogs.js';
+import { SidePanelIcon } from './side-panel-icon.js';
+import { availableUpdates } from '../platform/catalog.js';
 import { userError } from './recovery.js';
 import { countLabel, t, language, theme } from './i18n.js';
 import { openAdapterReview } from '../platform/review-window.js';
@@ -295,6 +296,10 @@ function OpenSidePanel() {
     <>
       {error && <span role="alert">{error}</span>}
       <button
+        class="nav-icon-button"
+        type="button"
+        title={t('Open side panel')}
+        aria-label={t('Open side panel')}
         onClick={() => {
           setError('');
           const currentWindow = windowId.current;
@@ -317,7 +322,7 @@ function OpenSidePanel() {
             .catch(() => setError(t('Open the panel from the toolbar.')));
         }}
       >
-        {t('Open side panel')}
+        <SidePanelIcon />
       </button>
     </>
   );
@@ -493,25 +498,9 @@ function SettingsSections({
   active: string;
   reloadAdapters: () => Promise<void>;
 }) {
-  const [catalog, setCatalog] = useState<Catalog>();
-  const market = snapshot?.marketplace?.downloadEnabled
-    ? snapshot.marketplace.origin
-    : undefined;
-  useEffect(() => {
-    let activeView = true;
-    if (market && active === 'adapters')
-      void readCatalog(market).then(
-        (value) => {
-          if (activeView) setCatalog(value);
-        },
-        () => {
-          if (activeView) setCatalog(undefined);
-        },
-      );
-    return () => {
-      activeView = false;
-    };
-  }, [market, active]);
+  const catalogs = useCatalogs(
+    active === 'adapters' ? snapshot?.marketplaces : undefined,
+  );
   const adapterSend: PanelSend = async (input, onError) => {
     const ok = await send(input, onError);
     if (ok) void reloadAdapters();
@@ -544,37 +533,21 @@ function SettingsSections({
               {t('Review pending adapter')}
             </button>
           )}
-          {market &&
-            adapters?.map(({ manifest }) => {
-              const entry = catalog?.entries.find(
-                (item) =>
-                  item.kind === 'adapter' &&
-                  item.status === 'active' &&
-                  item.detailPath === '/adapters/' + manifest.id + '/',
-              );
-              const version = entry?.detail?.recommendedVersion;
-              if (
-                !entry ||
-                !version ||
-                compareAdapterVersions(version, manifest.version) <= 0
-              )
-                return null;
-              return (
-                <p key={manifest.id}>
-                  {manifest.name} · {manifest.version} → {version}{' '}
+          {catalogs.map(({ origin, catalog }) =>
+            availableUpdates(origin, catalog, adapters ?? []).map(
+              ({ manifest, version, url }) => (
+                <p key={url}>
+                  {manifest.name} · {origin} · {manifest.version} → {version}{' '}
                   <button
                     class="ghost"
-                    onClick={() =>
-                      void chrome.tabs.create({
-                        url: market + entry.detailPath,
-                      })
-                    }
+                    onClick={() => void chrome.tabs.create({ url })}
                   >
                     {t('Review available update')}
                   </button>
                 </p>
-              );
-            })}
+              ),
+            ),
+          )}
           {adapterError && <p role="alert">{adapterError}</p>}
           {!adapters && !adapterError && <p>{t('Loading adapters…')}</p>}
           <Adapters
@@ -591,12 +564,8 @@ function SettingsSections({
       {active === 'debug-mode' && (
         <>
           <TabActivation snapshot={snapshot} send={send} />
+          <MarketplaceDownload markets={snapshot?.marketplaces} send={send} />
           <DebugModeSection snapshot={snapshot} send={send} />
-          <MarketplaceDownload
-            marketplace={snapshot?.marketplace}
-            send={send}
-            refreshLive={refreshLive}
-          />
         </>
       )}
     </>

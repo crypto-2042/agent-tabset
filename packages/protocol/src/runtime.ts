@@ -268,9 +268,9 @@ export const PanelRequestSchema = v.variant('method', [
     method: v.literal('debug_mode.set'),
     enabled: v.boolean(),
   }),
-  // User-controlled Settings toggle enabling or pausing marketplace package downloads.
+  // Only Settings may change marketplace membership or download access.
   v.strictObject({
-    method: v.literal('marketplace.select'),
+    method: v.picklist(['marketplace.select', 'marketplace.remove']),
     origin: OriginSchema,
   }),
   v.strictObject({
@@ -289,6 +289,12 @@ const BrowserProgressSchema = v.strictObject({
   origin: v.exactOptional(OriginSchema),
 });
 export type BrowserProgress = v.InferOutput<typeof BrowserProgressSchema>;
+
+export const MAX_MARKETS = 16;
+const MarketSchema = v.strictObject({
+  origin: OriginSchema,
+  downloadEnabled: v.boolean(),
+});
 
 export const PanelSnapshotSchema = v.strictObject({
   runtimeAttention: RuntimeAttentionSchema,
@@ -344,15 +350,9 @@ export const PanelSnapshotSchema = v.strictObject({
       before: v.nullable(AdapterViewSchema),
     }),
   ),
-  // The marketplace origin this build designates, when it has one. A default build
-  // reports nothing here and injects no marketplace content script at all.
-  marketplace: v.exactOptional(
-    v.strictObject({
-      origin: v.pipe(v.string(), v.maxLength(2048)),
-      choices: v.exactOptional(v.pipe(v.array(OriginSchema), v.maxLength(16))),
-      packagePathPrefix: v.literal('/packages/'),
-      downloadEnabled: v.boolean(),
-    }),
+  // Omitted in builds without a marketplace bridge. An empty list allows adding a site.
+  marketplaces: v.exactOptional(
+    v.pipe(v.array(MarketSchema), v.maxLength(MAX_MARKETS)),
   ),
   // Host grants the user manages from Settings. Read from Chrome, not from a
   // separate extension-owned store, so revocation outside the panel is reflected.
@@ -368,7 +368,7 @@ export const ReviewReadSchema = v.strictObject({
 export const ReviewDataSchema = v.pick(PanelSnapshotSchema, [
   'pendingAdapterOffer',
   'adapterOfferReview',
-  'marketplace',
+  'marketplaces',
   'userScriptsAvailable',
   'adapters',
 ]);

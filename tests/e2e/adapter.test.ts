@@ -1,6 +1,5 @@
 import {
   showTaskDetails,
-  loadAllActivity,
   openSettings,
   closeSettings,
   pairByFile,
@@ -322,7 +321,9 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     const taskCard = panel.locator(`#task-${task.id}`);
     await panel.bringToFront();
     await showTaskDetails(taskCard, 'Activity');
-    await loadAllActivity(taskCard);
+    await expect(
+      taskCard.getByRole('button', { name: 'Load older activity' }),
+    ).toHaveCount(0);
     const taskActivity = taskCard.getByLabel('Activity', { exact: true });
     await expect(taskActivity).toContainText('read_title');
     await expect(taskActivity).toContainText('completed');
@@ -337,7 +338,12 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       'yes',
     );
     await panel.bringToFront();
-    await taskCard.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(
+      taskCard.getByRole('button', { name: 'Pause', exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await mcp.call('browser_task_pause', { taskId: task.id }),
+    ).toMatchObject({ task: { state: { status: 'PAUSED' } } });
     expect(await cancelledCall).toMatchObject({ code: 'REQUEST_CANCELLED' });
     await expect(taskCard).toContainText('PAUSED');
     expect(await call(read.id)).toMatchObject({ code: 'TASK_PAUSED' });
@@ -930,12 +936,17 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     await expect(restartedCard.getByLabel('Task overview')).toBeVisible();
     await expect(restartedCard).toContainText('COMPLETED');
     const danger = restartedCard.locator('.task-danger');
-    await expect(
-      danger.getByRole('button', { name: 'Delete task', exact: true }),
-    ).toHaveClass(/ink/);
-    await danger
-      .getByRole('button', { name: 'Delete task', exact: true })
-      .click();
+    const remove = danger.getByRole('button', {
+      name: 'Delete task',
+      exact: true,
+    });
+    await expect(remove.locator('svg')).toBeVisible();
+    await expect(remove).toHaveText('');
+    await remove.click();
+    await expect(danger).toContainText('This cannot be undone.');
+    await danger.getByRole('button', { name: 'Cancel' }).click();
+    await expect(remove).toBeVisible();
+    await remove.click();
     const confirmDelete = danger.getByRole('button', {
       name: 'Confirm delete',
       exact: true,
@@ -1172,6 +1183,10 @@ test('Adapter v2 review and document-pinned route checks', async () => {
       await expect(details).toContainText('Background tab');
     }
     await expect(card).not.toContainText('private-fixture-error');
+    await expect(
+      card.getByRole('button', { name: 'Open page to check the result' }),
+    ).toHaveCount(0);
+    expect(page.isClosed()).toBe(false);
     await setDebugMode(panel, false);
     await expect(card.locator('.call-failure')).toHaveCount(0);
     await setDebugMode(panel);

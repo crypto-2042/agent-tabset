@@ -295,11 +295,17 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     await expect(card).toContainText('Source page A');
     await expect(card).toContainText('Target page B');
     const steps = card.getByLabel('Execution steps', { exact: true });
-    await card.getByText('Save or restore workspace').click();
-    await card.getByRole('button', { name: 'Pin and save pages' }).click();
-    await expect(card.getByText('Pinned', { exact: true })).toBeVisible();
-    await card.getByRole('button', { name: 'Unpin and forget pages' }).click();
-    await expect(card.getByText('Pinned', { exact: true })).toHaveCount(0);
+    await expect(card.getByText('Save or restore workspace')).toHaveCount(0);
+    await expect(card.getByLabel('Task pages').getByRole('button')).toHaveCount(
+      0,
+    );
+    await expect(
+      card.getByRole('button', { name: 'Pause', exact: true }),
+    ).toHaveCount(0);
+    await panel.setViewportSize({ width: 360, height: 860 });
+    await card.screenshot({
+      path: test.info().outputPath('task-expanded.png'),
+    });
     await expect(steps).toContainText('Page 1');
     await expect(steps).toContainText('Page 2');
     const submit = steps
@@ -374,6 +380,12 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     await expect(finished.getByLabel('Task pages')).toContainText(
       'Target page B',
     );
+
+    await reopened.setViewportSize({ width: 360, height: 860 });
+    await reopened.emulateMedia({ colorScheme: 'dark' });
+    await finished.screenshot({
+      path: test.info().outputPath('task-finished-dark.png'),
+    });
 
     // A follow-up resumes the existing group without a new task or tab.
     const originalGroup = await worker.evaluate(

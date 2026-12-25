@@ -10,6 +10,7 @@ import {
   ReviewResponseSchema,
   HistoryRequestSchema,
   HistoryResponseSchema,
+  MAX_MARKETS,
   MAX_ACTIVITY_PAGE_ITEMS,
   MAX_RPC_BYTES,
   OFFER_MIN_INTERVAL_MS,
@@ -45,6 +46,8 @@ import {
 } from '../runtime/offers.js';
 import {
   parseOfferOrigin,
+  restoreMarketSites,
+  type MarketSite,
   offerContentScriptMatches,
   offerPermissionPattern,
   resolveMarketplaceOrigin,
@@ -127,24 +130,26 @@ export default defineBackground(() => {
     manifestMatches: chrome.runtime.getManifest().content_scripts?.[0]?.matches,
     allowLoopback: loopbackAllowed,
   });
-  const offerSources = designatedOrigin ? [designatedOrigin] : [];
+  let markets: MarketSite[] = [];
   const customId = 'selected-market';
-  async function registerMarket(origin: string) {
+  async function registerMarkets(origins: readonly string[]) {
     const js = chrome.runtime.getManifest().content_scripts?.[0]?.js;
     if (!designatedOrigin || !js?.length)
       throw new RuntimeFailure('INVALID_ARGUMENT');
     const installed = await chrome.scripting.getRegisteredContentScripts({
       ids: [customId],
     });
-    const matches = offerContentScriptMatches(origin);
-    if (matches[0] === offerContentScriptMatches(designatedOrigin)[0]) {
+    const matches = new Set(origins.flatMap(offerContentScriptMatches));
+    for (const pattern of offerContentScriptMatches(designatedOrigin))
+      matches.delete(pattern);
+    if (!matches.size) {
       if (installed.length)
         await chrome.scripting.unregisterContentScripts({ ids: [customId] });
       return;
     }
     const script = {
       id: customId,
-      matches,
+      matches: [...matches],
       js,
       runAt: 'document_start' as const,
       persistAcrossSessions: true,
@@ -152,43 +157,54 @@ export default defineBackground(() => {
     if (installed.length) await chrome.scripting.updateContentScripts([script]);
     else await chrome.scripting.registerContentScripts([script]);
   }
-  async function selectMarket(origin: string) {
+  async function changeMarket(origin: string, add: boolean) {
     if (
       !designatedOrigin ||
       parseOfferOrigin(origin, { allowHttp: true }) !== origin
     )
       throw new RuntimeFailure('INVALID_ARGUMENT');
-    if (
-      !(await chrome.permissions.contains({
-        origins: [offerPermissionPattern(origin)],
-      }))
-    )
-      throw new RuntimeFailure('HOST_PERMISSION_REQUIRED');
-    const choices = [
-      ...new Set([origin, designatedOrigin, ...offerSources]),
-    ].slice(0, 16);
-    await registerMarket(origin);
-    await chrome.storage.local.set({ 'market-origins': choices });
-    await marketplaceDownload.set(true);
-    offerSources.splice(0, offerSources.length, ...choices);
-    offers.allowSources([origin]);
+    const next = markets.filter((site) => site.origin !== origin);
+    if (add) {
+      if (next.length >= MAX_MARKETS)
+        throw new RuntimeFailure('INVALID_ARGUMENT');
+      if (
+        !(await chrome.permissions.contains({
+          origins: [offerPermissionPattern(origin)],
+        }))
+      )
+        throw new RuntimeFailure('HOST_PERMISSION_REQUIRED');
+      next.unshift({ origin, enabled: true });
+    }
+    const sources = next
+      .filter((site) => site.enabled)
+      .map((site) => site.origin);
+    await registerMarkets(sources);
+    await chrome.storage.local.set({
+      'market-sites': next,
+      ...(add ? { 'marketplace-download-enabled': true } : {}),
+    });
+    markets = next;
+    offers.allowSources(sources);
     const pending = offers.current();
-    if (pending && pending.provenance.origin !== origin) {
+    if (pending && !offers.allowedSource(pending.provenance.origin)) {
       offers.dismiss(pending.offerId);
       pendingReview = undefined;
       reviewTab = undefined;
     }
+    if (embeddedReview && !offers.allowedSource(embeddedReview.origin))
+      embeddedReview = undefined;
     liveReader.invalidate();
     notifications.dirty('live');
   }
   const hasMarketplaceDownloadPermission = async (
     origin: string,
   ): Promise<boolean> => {
-    if (origin !== offerSources[0] || !(await marketplaceDownload.get()))
+    if (!offers.allowedSource(origin) || !(await marketplaceDownload.get()))
       return false;
-    return chrome.permissions
+    const granted = await chrome.permissions
       .contains({ origins: [offerPermissionPattern(origin)] })
       .catch(() => false);
+    return granted && offers.allowedSource(origin);
   };
   const offers: OfferPipeline = new OfferPipeline({
     isAllowedSource: (origin: string) => offers.allowedSource(origin),
@@ -197,7 +213,6 @@ export default defineBackground(() => {
     now: () => performance.now(),
     allowHttp: true,
   });
-  offers.allowSources(offerSources);
   const adapterReader = new VersionedRead(() => adapters.views());
   let adapterRevision = 0;
   let adapterCacheRevision = -1;
@@ -405,33 +420,19 @@ export default defineBackground(() => {
       accessLevel: 'TRUSTED_CONTEXTS',
     });
     if (designatedOrigin) {
-      const stored: unknown = (
-        await chrome.storage.local.get('market-origins')
-      )['market-origins'];
-      if (
-        Array.isArray(stored) &&
-        stored.length > 0 &&
-        stored.length <= 16 &&
-        stored.every((item: unknown) => {
-          try {
-            return (
-              typeof item === 'string' &&
-              parseOfferOrigin(item, { allowHttp: true }) === item
-            );
-          } catch {
-            return false;
-          }
-        })
-      ) {
-        const [first, ...rest] = stored.filter(
-          (value: unknown): value is string => typeof value === 'string',
-        );
-        if (first) {
-          offerSources.splice(0, offerSources.length, first, ...rest);
-          offers.allowSources([first]);
-          await registerMarket(first).catch(() => {});
-        }
-      }
+      const stored = await chrome.storage.local.get([
+        'market-sites',
+        'market-origins',
+      ]);
+      markets = restoreMarketSites(
+        stored['market-sites'],
+        stored['market-origins'],
+        designatedOrigin,
+      );
+      offers.allowSources(
+        markets.filter((site) => site.enabled).map((site) => site.origin),
+      );
+      await registerMarkets(offers.allowedOrigins()).catch(() => {});
     }
     await sitePopups.reconcile().catch(() => {});
     await adapters.restore();
@@ -570,16 +571,14 @@ export default defineBackground(() => {
         .filter((grant) => grant !== undefined),
       ...(stagedOffer ? { pendingAdapterOffer: stagedOffer } : {}),
       ...(reviewProjection ? { adapterOfferReview: reviewProjection } : {}),
-      ...(offerSources[0]
+      ...(designatedOrigin
         ? {
-            marketplace: {
-              origin: offerSources[0],
-              choices: [...offerSources],
-              packagePathPrefix: '/packages/' as const,
-              downloadEnabled: await hasMarketplaceDownloadPermission(
-                offerSources[0],
-              ),
-            },
+            marketplaces: await Promise.all(
+              markets.map(async ({ origin }) => ({
+                origin,
+                downloadEnabled: await hasMarketplaceDownloadPermission(origin),
+              })),
+            ),
           }
         : {}),
       tasks,
@@ -746,22 +745,24 @@ export default defineBackground(() => {
   // worker suspension) and on `onInstalled`, strictly into already-open matching detail/
   // version tabs so the page receives `ready` without a manual refresh.
   async function injectMarketplaceBridgeIntoOpenTabs(): Promise<void> {
-    const designatedOrigin = offerSources[0];
-    if (!designatedOrigin) return;
+    const origins = offers.allowedOrigins();
+    if (!origins.length) return;
     const scriptFile =
       chrome.runtime.getManifest().content_scripts?.[0]?.js?.[0];
     if (!scriptFile) return;
     try {
       const tabs = await chrome.tabs.query({
-        url: offerContentScriptMatches(designatedOrigin),
+        url: origins.flatMap(offerContentScriptMatches),
       });
       for (const tab of tabs) {
         if (
           tab.id === undefined ||
           typeof tab.url !== 'string' ||
-          !parseMarketplaceDetailUrl(designatedOrigin, tab.url, {
-            allowHttp: true,
-          })
+          !origins.some((origin) =>
+            parseMarketplaceDetailUrl(origin, tab.url ?? '', {
+              allowHttp: true,
+            }),
+          )
         )
           continue;
         await chrome.scripting
@@ -795,6 +796,7 @@ export default defineBackground(() => {
     | {
         tabId: number;
         token: string;
+        origin: string;
         documentId?: string;
       }
     | undefined;
@@ -813,7 +815,9 @@ export default defineBackground(() => {
       ) {
         void ready
           .then(() =>
-            sendResponse(sender.origin === offerSources[0] && !!sender.origin),
+            sendResponse(
+              !!sender.origin && offers.allowedSource(sender.origin),
+            ),
           )
           .catch(() => sendResponse(false));
         return true;
@@ -841,10 +845,8 @@ export default defineBackground(() => {
           return false;
         }
         const senderOrigin = sender.origin ?? senderUrl.origin;
-        if (
-          senderUrl.origin !== senderOrigin ||
-          !offers.allowedSource(senderOrigin)
-        ) {
+        // Both status and offer handlers check membership after ready restores the list.
+        if (senderUrl.origin !== senderOrigin) {
           sendResponse({ ok: false, code: 'ADAPTER_OFFER_REJECTED' });
           return false;
         }
@@ -859,7 +861,7 @@ export default defineBackground(() => {
         if (tabId === undefined) return false;
         const showReview = (payload: unknown) => {
           const token = crypto.randomUUID();
-          embeddedReview = { tabId, token };
+          embeddedReview = { tabId, token, origin: senderOrigin };
           respond({ token, payload });
         };
         const rawSenderUrl = sender.url;
@@ -914,7 +916,11 @@ export default defineBackground(() => {
               const now = performance.now();
               if (now >= nextPermissionTabAt) {
                 nextPermissionTabAt = now + OFFER_MIN_INTERVAL_MS;
-                if ((await marketplaceDownload.get()) && !offers.current())
+                if (
+                  (await marketplaceDownload.get()) &&
+                  offers.allowedSource(senderOrigin) &&
+                  !offers.current()
+                )
                   return showReview({ ok: false, code });
               }
             }
@@ -953,8 +959,11 @@ export default defineBackground(() => {
         }
         if (fromReview) {
           if (safeParse(ReviewReadSchema, message).success) {
-            const designatedOrigin = offerSources[0];
             const active = offers.current();
+            const designatedOrigin =
+              sender.frameId === 0
+                ? (active?.provenance.origin ?? offers.allowedOrigins()[0])
+                : session?.origin;
             if (active && sender.tab?.id !== undefined)
               reviewTab = { tabId: sender.tab.id, offerId: active.offerId };
             const [views, scripts, downloadEnabled] = await Promise.all([
@@ -966,6 +975,12 @@ export default defineBackground(() => {
             ]);
             const review = currentReviewProjection(views);
             const pending = offerProjection();
+            if (
+              sender.frameId !== 0 &&
+              (session !== embeddedReview ||
+                (pending && pending.provenance.origin !== designatedOrigin))
+            )
+              throw new RuntimeFailure('INVALID_ARGUMENT');
             return parse(ReviewResponseSchema, {
               ok: true,
               data: {
@@ -980,11 +995,10 @@ export default defineBackground(() => {
                     : {}),
                 ...(designatedOrigin
                   ? {
-                      marketplace: {
-                        origin: designatedOrigin,
-                        downloadEnabled,
-                        packagePathPrefix: '/packages/',
-                      },
+                      // Reviews only receive the origin that initiated this handoff.
+                      marketplaces: [
+                        { origin: designatedOrigin, downloadEnabled },
+                      ],
                     }
                   : {}),
               },
@@ -1074,6 +1088,7 @@ export default defineBackground(() => {
             request.method === 'ai_window.set' ||
             request.method === 'tab_activation.set' ||
             request.method === 'marketplace.select' ||
+            request.method === 'marketplace.remove' ||
             request.method === 'marketplace_download.set') &&
           !fromOptions
         )
@@ -1281,8 +1296,16 @@ export default defineBackground(() => {
           await chrome.storage.local.set({ 'tab-activation': request.mode });
         if (request.method === 'debug_mode.set')
           await debugMode.set(request.enabled);
-        if (request.method === 'marketplace.select')
-          await runtime.control(() => selectMarket(request.origin));
+        if (
+          request.method === 'marketplace.select' ||
+          request.method === 'marketplace.remove'
+        )
+          await runtime.control(() =>
+            changeMarket(
+              request.origin,
+              request.method === 'marketplace.select',
+            ),
+          );
         if (request.method === 'marketplace_download.set')
           await marketplaceDownload.set(request.enabled);
         // Discovery only produces an offer for review; it never pairs on its own.

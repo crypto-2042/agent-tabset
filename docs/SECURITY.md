@@ -2,7 +2,7 @@
 
 ## Grant only the access you need
 
-Pairing connects a local agent to the browser. Chrome site grants allow direct calls including writes under your signed-in session. Use per-site grants when possible. Grant all-site access only from Settings and review pop-up permissions separately. To stop an agent, pause its task. Revoke site grants in Settings or Chrome.
+Pairing connects a local agent to the browser. Chrome site grants allow direct calls including writes under your signed-in session. Use per-site grants when possible. Grant all-site access only from Settings and review pop-up permissions separately. Ask the original agent to pause its task. You can close the task’s tab group in Chrome to stop further work on those pages. Revoke site grants in Settings or Chrome.
 
 ## Runtime boundaries
 
@@ -20,7 +20,7 @@ The debug event log projects selected identifiers, tool names, outcomes and timi
 
 Failed calls store a local stage, the error code before outcome mapping, an optional allowlisted exception type and the tab selection observed before dispatch. The step and call tree show these fields only in debug mode. Tab selection does not imply window focus. Treat page-reported categories as untrusted hints. No exception message, stack or tool output is stored in these fields or sent to MCP. Output schema mismatch has its own local reason, while the client still receives `OUTCOME_UNKNOWN` and `DO_NOT_RETRY`.
 
-Completion summaries are untrusted assistant text rendered as plain text. They persist in local task history and are visible to the task owner. Exclude credentials, private page content and raw tool outputs. Diagnostics read local state without requesting grants or dispatching callbacks. For uncertain outcomes, the recovery action only focuses an attached page for manual inspection.
+Completion summaries are untrusted assistant text rendered as plain text. They persist in local task history and are visible to the task owner. Exclude credentials, private page content and raw tool outputs. Diagnostics read local state without requesting grants or dispatching callbacks. For uncertain outcomes, inspect the original tab manually before continuing.
 
 ## Provider boundaries
 
@@ -55,16 +55,16 @@ release versions and authenticated adapter availability. Do not return the Hub
 descriptor, paths, client identities, URLs or tokens to MCP. Older admin requests
 cannot drain a V2 Hub. A release upgrade requires a strictly newer client version,
 startup intent and a drained Hub. Build differences alone cannot force a downgrade.
-Settings accepts canonical HTTPS DNS origins on the default port and HTTP hostnames or IPv4 addresses with an optional port. HTTP allows an intermediary to replace both a package and its advertised digest. Settings warns about this risk. Chrome host permissions cover all ports, so the worker independently checks the active origin and sender on every offer. The extension connection policy permits custom HTTP and HTTPS paths under `/packages/` and the public `/catalog/v1/index.json` endpoint. The isolated bridge is bundled locally and dynamically registered on the selected host's adapter pages. Switching drops the previous pending offer. Chrome grants remain until revoked.
+Settings accepts canonical HTTPS DNS origins on the default port and HTTP hostnames or IPv4 addresses with an optional port. HTTP allows an intermediary to replace both a package and its advertised digest. Settings warns about this risk. Chrome host permissions cover all ports, so the worker independently checks the exact enabled origin and sender on every offer. The extension connection policy permits custom HTTP and HTTPS paths under `/packages/` and the public `/catalog/v1/index.json` endpoint. The locally bundled bridge uses the manifest for the build default and dynamic registration for additional hosts. Only Settings can add or remove markets. Legacy history stays inactive except for the previously selected origin. Removing a market invalidates its pending offer and blocks new offers even when a shared Chrome grant remains. Each embedded review is bound to its originating market. Chrome grants remain until revoked.
 
-The marketplace link opens only the selected origin on a user click. It does
+The side panel marketplace link opens the first listed origin on a user click. It does
 not send the current page URL or imply a matching adapter exists.
 
 Only Settings can opt into a shared window for new task groups. A session-scoped Chrome window ID selects placement only. The window uses the same browser profile, cookies and grants. A task never inherits access to neighboring groups.
 
-Refreshing recommendations reads only the configured market's public index on a Settings click with download access enabled. The request omits credentials and referrer and rejects redirects. Local host matching grants no capability. A suggestion opens a validated detail path on that origin and leaves package review and installation unchanged.
+Checking for updates reads only the chosen row’s public index on a Settings click with download access enabled. The request omits credentials and referrer and rejects redirects. Local host matching grants no capability. A suggestion opens a validated detail path on that origin and leaves package review and installation unchanged.
 
-Only the exact side panel may request workspace restoration. The worker reconciles membership, checks the paused task and opens missing HTTP(S) paths in new tabs. It never claims an existing tab by URL, transfers ownership, resumes the task or replays callbacks. Opening a URL can itself trigger website behavior. Review paths before confirmation. Pinned paths exclude credentials, queries and fragments, but may still contain private identifiers. Unpinning clears the saved list. Treat copied task templates as untrusted data.
+The side panel no longer reads or saves pinned paths or offers workspace restoration. Legacy paths may contain private identifiers. Deleting the associated task clears its saved paths. The internal restoration command remains restricted to the exact side panel and a paused task. It is unavailable to MCP clients.
 
 Per-session window placement does not partition cookies or site permissions. Update suggestions compare catalog detail paths and versions. The existing installation review, monotonic version requirement and publisher continuity checks still apply. Recover a faulty release by disabling it or reviewing a newer fixed package.
 
@@ -78,6 +78,6 @@ Review the [dependency inventory](../TECH_STACK.md) and [adapter contract](adapt
 
 Authenticated clients can request installed site hostnames and enabled, verified adapter descriptions without a task or site grant. Treat this metadata as untrusted data. Keep it out of initialization instructions. Listing does not execute scripts, reveal open pages or grant permission to invoke tools.
 
-The popup copies a fixed discovery request and the displayed HTTP(S) origin and path only on a user click. It omits credentials, query, fragment, page title and tool metadata. Review paths for private data and changed destinations. Copying does not attach tabs or grant access.
+The popup copies the user-editable instructions and the displayed HTTP(S) origin and path only on a user click. Edits stay in the popup. It omits credentials, query, fragment, page title and tool metadata. Review paths for private data and changed destinations. Copying does not attach tabs or grant access.
 
 The Gateway discovery listener also serves public static demo assets on loopback. Only GET requests for the exact Playground routes with the expected numeric loopback Host are served. The demo receives no pairing state, uses in-memory sample data and cannot frame pages or make network connections through fetch. Chrome grants for HTTP on 127.0.0.1 cover all ports. Demo tasks use normal ownership, discovery and invocation checks.

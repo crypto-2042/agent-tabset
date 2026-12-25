@@ -1,4 +1,4 @@
-# Public release 0.2.3
+# Public release 0.2.4
 
 - Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs built by Actions on release publication.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
@@ -39,3 +39,8 @@
 ## v0.2.3
 
 - Generate per-page provider IDs with `crypto.getRandomValues` on secure and non-secure origins. Exercise Settings selection, cross-port rejection, download and explicit review for DNS and IPv4 HTTP markets in isolated Chrome profiles.
+
+## v0.2.4
+
+- Settings and the popup share toolbar controls. Advanced lists concurrent markets with per-origin download access and catalog refresh. Prior selections remain inactive until explicitly authorized. The popup shows counts and risk in the tool list, with an editable prompt and a separate sanitized address above it.
+- Simplified task cards with a header disclosure and a confirmed delete icon. The original assistant controls pause and resume. The panel lists pages without tab controls, loads retained activity on expansion and omits workspace saving, restoration and error-focus buttons.

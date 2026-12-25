@@ -458,7 +458,6 @@ button + button {
 
 nav[role='tablist'] button + button,
 .action-row button + button,
-.task-actions button + button,
 .task-danger-actions button + button,
 .task-tabs button + button,
 .tool-filters button + button {
@@ -685,20 +684,17 @@ pre {
   margin-bottom: 4px;
 }
 
-.task-actions > button:not(.link-button) {
-  min-width: 90px;
-  min-height: 38px;
-  border-radius: var(--radius-md);
-}
-.task-actions .link-button {
-  margin-left: auto;
+.task-footer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line-hairline);
 }
 .task-finish {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex: 1;
+  min-width: 0;
 }
 .task-finish button {
   width: 100%;
@@ -727,15 +723,10 @@ pre {
   border: 0;
 }
 
-.task-body .task-danger button.ink {
-  color: light-dark(#c22a26, #ff7973);
-  background: transparent;
-  padding-inline: 0;
-  border: none;
-}
-
-.task-body .link-button {
+.task-body > .link-button {
+  display: flex;
   min-height: 36px;
+  margin-block: var(--space-xxs);
 }
 
 #panel-Tasks > .task-tabs {
@@ -763,14 +754,6 @@ pre {
   font-size: var(--type-caption);
 }
 
-.task-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-  margin: var(--space-xs) 0;
-}
-
 .task-notice {
   margin-block: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
@@ -788,23 +771,15 @@ pre {
   color: var(--text-secondary);
 }
 
-.link-button.task-activity-link {
-  margin-inline-start: var(--space-sm);
-}
-
 .discovery-summary {
   font-size: var(--type-caption);
   overflow-wrap: anywhere;
 }
 
-/* Destructive cleanup is separated from lifecycle actions: dark utility rect at
-   rest, object-bound accent confirmation when armed. */
 .task-danger {
-  margin: var(--space-sm) 0 var(--space-xs);
-  padding-top: var(--space-sm);
-  border-top: 1px solid var(--line-hairline);
+  margin-inline-start: auto;
+  min-width: 0;
 }
-
 .task-danger-actions {
   display: flex;
   flex-wrap: wrap;
@@ -832,21 +807,6 @@ pre {
   color: var(--accent-text);
   font-size: var(--type-caption);
   font-weight: 600;
-}
-
-.link-button[aria-expanded]::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: rotate(-45deg);
-}
-
-.link-button[aria-expanded='true']::after {
-  transform: rotate(45deg);
-  margin-top: -2px;
 }
 
 .task-tabs {
@@ -883,6 +843,7 @@ pre {
   min-width: 0;
   flex: 1;
 }
+.task-delete,
 .task-expand {
   display: grid;
   place-items: center;
@@ -893,6 +854,14 @@ pre {
   background: transparent;
   border: 0;
   color: var(--text-secondary);
+}
+.task-delete {
+  width: 36px;
+  color: light-dark(#c22a26, #ff7973);
+}
+.task-expand:hover,
+.task-delete:hover {
+  background: var(--surface-page);
 }
 .task-expand[aria-expanded='true'] svg {
   transform: rotate(90deg);
@@ -1003,15 +972,6 @@ pre {
   margin: 2px 0 0;
   font-size: 12px;
 }
-.finished-task .task-danger {
-  text-align: right;
-  margin-bottom: 0;
-  padding-top: 5px;
-}
-.finished-task .task-danger small {
-  text-align: start;
-}
-
 .task-heading h3 {
   margin: 0;
   min-width: 0;
@@ -1552,13 +1512,13 @@ main > .runtime-issues {
   gap: var(--space-xl);
 }
 
-.settings-page .global-nav {
+:is(.settings-page, .popup) .global-nav {
   background: var(--surface-card);
   color: var(--text-primary);
   border-bottom: 1px solid var(--line-hairline);
 }
 
-.settings-page .global-nav button {
+:is(.settings-page, .popup) .global-nav button {
   color: var(--accent-text);
   background: var(--surface-page);
   border-radius: var(--radius-pill);
@@ -1782,6 +1742,45 @@ main > .runtime-issues {
   border: 0;
   background: transparent;
   margin: 0;
+}
+#section-site-access input[type='search'] {
+  display: block;
+  margin-bottom: var(--space-md);
+}
+
+.market-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+  margin: var(--space-md) 0;
+}
+.market-form input {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .market-form button.primary {
+    padding-inline: 12px;
+    font-size: var(--type-caption);
+  }
+}
+.market-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.market-list li {
+  margin: 0;
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--line-hairline);
+}
+.market-list .action-row {
+  margin: 0;
+}
+.market-list small {
+  display: block;
+}
+.market-list .market-warning {
+  color: light-dark(#935000, #ffbf69);
 }
 .settings-body > section[aria-label] article.site-row {
   padding: 12px 0;
@@ -2552,21 +2551,6 @@ section[aria-label^='Site access'] {
   margin-top: 10px;
 }
 
-.workspace-actions {
-  padding: 10px;
-  margin-block: 8px;
-  border: 1px solid var(--line-hairline);
-  border-radius: 10px;
-  background: var(--surface-nested);
-  overflow-wrap: anywhere;
-}
-.workspace-actions summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.workspace-actions button {
-  margin: 4px 4px 0 0;
-}
 .task-step[data-outcome='failed'] {
   border-inline-start: 3px solid #ce604a;
   padding-inline-start: 8px;

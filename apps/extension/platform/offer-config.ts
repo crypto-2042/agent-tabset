@@ -1,4 +1,5 @@
 import {
+  MAX_MARKETS,
   isHttpMarketOrigin,
   isLoopbackHttpOrigin,
 } from '@agent-tabset/protocol';
@@ -65,6 +66,50 @@ export function parseOfferOrigin(
       `${VARIABLE} must be a canonical lowercase DNS name, not localhost, an IP literal, a single label or a .local host: ${value}`,
     );
   return url.origin;
+}
+
+export interface MarketSite {
+  origin: string;
+  enabled: boolean;
+}
+
+// The old list was a selection followed by history. Never authorize history
+// just because Chrome still has a host grant for it.
+export function restoreMarketSites(
+  stored: unknown,
+  legacy: unknown,
+  fallback: string,
+): MarketSite[] {
+  const values: unknown = stored ?? legacy ?? [fallback];
+  if (!Array.isArray(values) || values.length > MAX_MARKETS) return [];
+  const sites: MarketSite[] = [];
+  for (const value of values as unknown[]) {
+    const site =
+      stored === undefined
+        ? { origin: value, enabled: sites.length === 0 }
+        : value;
+    if (
+      !site ||
+      typeof site !== 'object' ||
+      !('origin' in site) ||
+      !('enabled' in site)
+    )
+      return [];
+    const { origin, enabled } = site;
+    if (
+      typeof origin !== 'string' ||
+      typeof enabled !== 'boolean' ||
+      sites.some((item) => item.origin === origin)
+    )
+      return [];
+    try {
+      if (parseOfferOrigin(origin, { allowHttp: true }) !== origin) return [];
+    } catch {
+      return [];
+    }
+    sites.push({ origin, enabled });
+  }
+  return sites;
 }
 
 // Chrome MV3 content_scripts match pattern scoped exclusively to the marketplace's

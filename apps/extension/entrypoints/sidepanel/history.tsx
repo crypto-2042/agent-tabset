@@ -21,13 +21,11 @@ async function historyRequest(input: unknown) {
 
 export function History({
   tasks: allTasks,
-  saved,
   renderTask,
   refresh,
   recovery = false,
 }: {
   tasks: TaskDto[];
-  saved?: Map<string, string[]>;
   renderTask: (task: TaskDto) => ComponentChildren;
   refresh: () => void;
   recovery?: boolean;
@@ -48,8 +46,6 @@ export function History({
   const tasks = allTasks.filter(
     (t) =>
       (!text ||
-        (saved?.get(t.id)?.some((page) => new URL(page).host.includes(text)) ??
-          false) ||
         t.title.toLowerCase().includes(text) ||
         agentLabel(t).toLowerCase().includes(text)) &&
       (!start ||

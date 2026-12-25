@@ -25,6 +25,14 @@ test('language and theme follow Settings across extension pages', async () => {
     await expect(about).toContainText('v' + version);
     await expect(about.locator('img')).toHaveJSProperty('naturalWidth', 64);
     await settings.getByRole('link', { name: 'Advanced' }).click();
+    await expect(
+      settings.getByRole('button', { name: 'Open side panel' }).locator('svg'),
+    ).toBeVisible();
+    await expect(settings.locator('.settings-body > section > h2')).toHaveText([
+      'Tab activation',
+      'Marketplace download',
+      'Debug mode',
+    ]);
     const separate = settings.getByLabel(
       'Use a separate window for new AI tasks',
     );

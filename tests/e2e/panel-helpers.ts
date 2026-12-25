@@ -178,19 +178,3 @@ export async function showTaskDetails(
     if (!open) await developer.click();
   }
 }
-
-export async function loadAllActivity(card: Locator) {
-  const button = card.getByRole('button', {
-    name: 'Load older activity',
-    exact: true,
-  });
-  for (let page = 0; page < 8 && (await button.isVisible()); page++) {
-    await button.click();
-    await expect
-      .poll(
-        async () => !(await button.isVisible()) || (await button.isEnabled()),
-      )
-      .toBe(true);
-  }
-  await expect(button).toHaveCount(0);
-}

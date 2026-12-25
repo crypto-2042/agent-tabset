@@ -95,7 +95,7 @@ function Review() {
       setBusy(false);
     }
   }
-  const marketplace = data?.marketplace;
+  const marketplace = data?.marketplaces?.[0];
   const hasOffer = data?.pendingAdapterOffer ?? data?.adapterOfferReview;
   async function close() {
     if (

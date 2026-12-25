@@ -312,7 +312,7 @@ test('MV3 worker loads and the Side Panel renders with minimal permissions', asy
       );
       expect(manifest).toMatchObject({
         manifest_version: 3,
-        version: '0.2.3',
+        version: '0.2.4',
         minimum_chrome_version: '140.0.7339.207',
         permissions: [
           'sidePanel',
@@ -542,18 +542,28 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
                   message: 'An internal error occurred.',
                 },
               };
-            if (section === 'activity')
+            if (section === 'activity') {
+              const older =
+                typeof input === 'object' &&
+                input !== null &&
+                'cursor' in input;
+              if (older)
+                data.olderReads = String(Number(data.olderReads ?? 0) + 1);
               return {
                 ok: true,
                 page: {
                   section,
                   data: {
-                    items: snapshot.activity,
+                    items: older
+                      ? snapshot.activity.slice(3)
+                      : snapshot.activity.slice(0, 3),
+                    ...(older ? {} : { nextCursor: 'page.' + 'b'.repeat(64) }),
                     total: snapshot.activity.length,
                     revision: 'a'.repeat(64),
                   },
                 },
               };
+            }
             data.snapshots = String(Number(data.snapshots ?? 0) + 1);
             if (data.delaySnapshot === 'yes') {
               delete data.delaySnapshot;
@@ -645,6 +655,10 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await expect(card.getByLabel('Activity').getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('html')).toHaveAttribute('data-older-reads', '1');
+    await expect(
+      card.getByRole('button', { name: 'Load older activity' }),
+    ).toHaveCount(0);
     await card.getByText('Developer details', { exact: true }).click();
     await card
       .getByRole('button', { name: 'Hide details', exact: true })
@@ -671,6 +685,9 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
       name: 'Task details',
       exact: true,
     });
+    await expect(detailsToggle.locator('svg')).toBeVisible();
+    await expect(detailsToggle).toHaveText('');
+    await expect(detailsToggle).toHaveAttribute('aria-expanded', 'false');
     await detailsToggle.focus();
     await page.keyboard.press('Enter');
     const steps = card.getByLabel('Execution steps', { exact: true });
@@ -742,6 +759,7 @@ test('crowded panel preserves focus, bounds history and scopes action feedback',
       name: 'Hide details',
       exact: true,
     });
+    await expect(hideToggle).toHaveAttribute('aria-expanded', 'true');
     await hideToggle.focus();
     const snapshots = Number(
       await page.locator('html').getAttribute('data-snapshots'),
@@ -979,6 +997,12 @@ test('Settings isolates sections and pages large adapter and site lists', async 
     await expect(
       settings.getByLabel('Site grant', { exact: true }),
     ).toHaveCount(1);
+    const search = await settings.getByRole('searchbox').boundingBox();
+    const grant = await settings
+      .getByLabel('Site grant', { exact: true })
+      .boundingBox();
+    if (!search || !grant) throw new Error('Missing site search or grant');
+    expect(grant.y - search.y - search.height).toBeGreaterThanOrEqual(12);
     await settings
       .getByRole('button', { name: 'Remove access', exact: true })
       .click();
