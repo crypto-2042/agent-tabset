@@ -6,6 +6,11 @@ AgentTabset 让 MCP 智能体在你正在使用的 Chrome 中工作。每个任�
 
 [安装](#安装浏览器扩展和智能体插件) · [尝试第一个任务](#尝试第一个任务) · [设置](#设置) · [排查问题](#排查问题) · [本地开发](#本地开发)
 
+<p align="center">
+  <img src="plugins/agent-tabset/docs/screenshots/popup-zh-CN.webp" width="312" alt="工具栏弹窗中可编辑页面任务提示词，并查看 read_value 和 write_value 的读写风险" />
+  <img src="plugins/agent-tabset/docs/screenshots/finished-zh-CN.webp" width="287" alt="侧边栏显示已结束的任务，先读取数值，再写入 43，最后再次读取并确认结果" />
+</p>
+
 ## 工作原理
 
 ```mermaid
@@ -24,7 +29,7 @@ flowchart LR
 
 ## 安装浏览器扩展和智能体插件
 
-需要 Chrome 140.0.7339.207 或更高版本、Git，以及能从终端运行的 Node.js 24 或 25。推荐 Node.js 24。原生 WebMCP 还需要浏览器和目标网页支持。
+需要 Chrome 140.0.7339.207 或更高版本。通用智能体插件还需要 Git 和能从终端运行的 Node.js 24 或 25，推荐 Node.js 24。DeepSeek Harness（DSH）使用自身的运行时。原生 WebMCP 还需要浏览器和目标网页支持。
 
 <details>
 <summary>1. 加载 Chrome 扩展</summary>
@@ -34,9 +39,9 @@ flowchart LR
 </details>
 
 <details>
-<summary>2. 安装智能体插件 · Codex、Claude Code、CodeBuddy Code、WorkBuddy 或 Qoder</summary>
+<summary>2. 安装智能体插件 · Codex、Claude Code、DSH、CodeBuddy Code、WorkBuddy 或 Qoder</summary>
 
-可按下方说明在线安装智能体插件。离线安装请解压同版本的 `agent-tabset-plugin-vX.Y.Z.zip`，保留隐藏目录。添加本地插件市场时选择解压根目录，直接导入插件时选择其中的 `plugins/agent-tabset`。已包含 Gateway 和 Skill，仍需 Node.js。请先移除重复的 MCP 注册。
+**DSH** 请使用下方的独立 `.tgz` 包。其他客户端可按下方说明在线安装智能体插件。离线安装请解压同版本的 `agent-tabset-plugin-vX.Y.Z.zip`，保留隐藏目录。添加本地插件市场时选择解压根目录，直接导入插件时选择其中的 `plugins/agent-tabset`。已包含 Gateway 和 Skill，仍需 Node.js。请先移除重复的 MCP 注册。
 
 <details>
 <summary>Codex</summary>
@@ -55,6 +60,24 @@ codex plugin add agent-tabset@agent-tabset
 claude plugin marketplace add crypto-2042/agent-tabset
 claude plugin install agent-tabset@agent-tabset
 ```
+
+</details>
+
+<details>
+<summary>DeepSeek Harness（DSH 桌面版和 Web 版）</summary>
+
+从与 Chrome 扩展[相同的发布版本](https://github.com/crypto-2042/agent-tabset/releases/latest)下载 **`agent-tabset-dsh-vX.Y.Z.tgz`**，无需解压。支持 DSH `>=0.3.0-rc.3 <0.4.0`，宿主运行时为 Node 24 或 25。若曾在当前 DSH 配置中手动添加或导入 `agent-tabset` MCP 服务，请先移除该条目。已停用的同名条目也会占用名称。
+
+**桌面版**：打开 **插件 → 添加插件 → 安装第三方插件**，粘贴发布页中 `.tgz` 文件的下载直链或已下载文件的绝对路径。核对来源后安装并启用 **AgentTabset**。
+
+**Web 版**：独立安装的 CLI 版本可能低于桌面版，先用 `dsh --version` 检查。在下载目录执行以下命令，文件名中的版本号以实际下载的版本为准。
+
+```sh
+dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.5.tgz"
+dsh web
+```
+
+启用后会同时注册 Gateway 和 Skill。新建会话，让助手调用 `mcp__agent-tabset__browser_status`。如显示尚未配对，继续下方第 3 步。停用插件后，工具和 Skill 会一同撤回。升级时先卸载旧包，再安装新包。Web 版可用 `dsh plugin --profile web remove dsh-agent-tabset` 卸载。
 
 </details>
 
@@ -123,13 +146,28 @@ qodercli plugin list
 <details>
 <summary>3. 连接本地网关</summary>
 
-新建会话，让智能体调用 `browser_status`。通过 Chrome 工具栏弹窗打开 **Settings → Gateway → Connect local Gateway**，按提示允许访问本机回环地址。
+新建会话，让智能体调用 `browser_status`。通过 Chrome 工具栏弹窗打开 **设置 → 网关 → 连接本地网关**，按提示允许访问本机回环地址。
+
+<img src="plugins/agent-tabset/docs/screenshots/gateway-zh-CN.webp" width="720" alt="网关设置中选中了 Codex，下方显示插件安装命令和“连接本地网关”按钮" />
 
 </details>
 
 ## 尝试第一个任务
 
-连接助手后，打开 Chrome 工具栏弹窗，选择 **用模拟数据体验 AgentTabset**。在支持原生 WebMCP 的 Chrome 中，复制第一个提示词给已配对的助手。按提示检查网站权限，在新任务标签页中确认数值从 42 变为 43。还可以尝试跨页模拟下单和分页搜索。示例不需要登录或单独启动开发服务。
+在支持原生 WebMCP 的 Chrome 中打开工具栏弹窗，选择 **用模拟数据体验 AgentTabset**。在 **01 · 读取和更新** 中点击 **复制提示词**，粘贴到已配对的助手会话中。示例无需登录或单独启动开发服务。
+
+<img src="plugins/agent-tabset/docs/screenshots/playground-zh-CN.webp" width="800" alt="体验页的第一个示例“读取和更新”，右上角可复制提示词" />
+
+<details>
+<summary>首次运行时，如何确认网站授权？</summary>
+
+在侧边栏的任务卡片上点击 **查看授权范围**，核对体验页地址。授权包括写入权限，且覆盖该主机在同一协议下的所有端口。此示例无需开启弹窗权限。确认后点击 **允许访问此网站**。
+
+<img src="plugins/agent-tabset/docs/screenshots/permission-zh-CN.webp" width="360" alt="任务授权面板显示 127.0.0.1 的访问范围包括所有端口，弹窗权限未勾选" />
+
+</details>
+
+在新任务标签页中确认数值从 **42** 变为 **43**。在侧边栏的 **已结束** 中展开任务，可以看到读取、写入和再次读取的记录。还可以尝试跨页模拟下单和分页搜索。
 
 在其他网站，打开弹窗查看工具和声明的风险。预览不会授予访问权限。点击域名旁的 **页面任务提示词** 可编辑指令。点击 **复制提示词** 前，请检查编辑框下方的路径是否包含隐私信息。复制的内容会附上所示网址，已移除账号密码、查询参数和片段，因此可能打开不同的页面。默认提示词会让助手在新任务中检查工具并等待指示。
 
@@ -178,7 +216,7 @@ flowchart LR
 
 ### 任务窗口
 
-在 **设置 → 高级** 中勾选 **为新 AI 任务使用专用窗口**。新任务分别分组，已有分组保持原位。可从侧边栏聚焦页面。任务结束后保留页面，可在历史记录中选择清理。
+在 **设置 → 高级** 中勾选 **为新 AI 任务使用专用窗口**。新任务分别分组，已有分组保持原位。可在 Chrome 标签页组中切换页面。任务结束后保留页面，可在历史记录中选择清理。
 
 在 **设置 → 高级** 开启专用窗口后，可按助手会话分窗。不同窗口仍共用 Chrome 用户配置、登录状态和网站权限。
 
@@ -232,6 +270,6 @@ Playground 支持中英文和主题选择，新增分页搜索和恢复提示。
 
 ### 发布
 
-发布与包版本一致的 `vX.Y.Z` GitHub Release 时，[工作流](.github/workflows/distribute.yml) 会校验已提交的插件产物并上传两个 ZIP 附件。
+发布与包版本一致的 `vX.Y.Z` GitHub Release 时，[工作流](.github/workflows/distribute.yml) 会校验已提交的插件产物，并上传 Chrome 扩展 ZIP、通用插件 ZIP 和 DSH 独立包。本地运行 `pnpm build:plugin` 会生成 `dist/agent-tabset-dsh-vX.Y.Z.tgz`。
 
 [架构](ARCHITECTURE.md) · [安全](docs/SECURITY.md) · [协议](docs/PROTOCOL.md) · [适配器 SDK](docs/adapter-sdk.md) · [测试](docs/TESTING.md) · [依赖](TECH_STACK.md) · [智能体指南](plugins/agent-tabset/skills/agent-tabset/SKILL.md)

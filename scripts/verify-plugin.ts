@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyDsh } from './verify-dsh.ts';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,12 @@ import { JsonObjectSchema, parse } from '../packages/protocol/dist/index.js';
 const root = resolve(process.argv[2] ?? '.');
 const plugin = join(root, 'plugins/agent-tabset');
 const entry = './runtime/gateway.js';
+const version = parse(
+  JsonObjectSchema,
+  JSON.parse(readFileSync('package.json', 'utf8')),
+)['version'];
+assert(typeof version === 'string');
+await verifyDsh(plugin, version);
 for (const file of ['fixture.js', 'index.html']) {
   assert.deepEqual(
     readFileSync(join(plugin, 'playground', file)),
@@ -65,10 +72,6 @@ try {
   const text = parse(JsonObjectSchema, content[0])['text'];
   assert(typeof text === 'string');
   const status = parse(JsonObjectSchema, JSON.parse(text));
-  const version = parse(
-    JsonObjectSchema,
-    JSON.parse(readFileSync('package.json', 'utf8')),
-  )['version'];
   assert.equal(status['pluginVersion'], version);
   assert.equal(status['gatewayVersion'], version);
   assert.equal(status['state'], 'unpaired');

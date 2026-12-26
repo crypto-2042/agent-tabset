@@ -45,6 +45,8 @@ removal. Review them separately in Settings.
 The local plugin uses a system Node executable and a bundled Gateway. Registering the local marketplace and plugin grants no browser permissions. The unpacked plugin directory
 contains executable code and must stay under the user's control.
 
+The DSH bundle runs the bundled Gateway with the host executable in Node mode and registers its Skill in the host. It writes no user MCP configuration or Skill files. DSH owns the lifetime of both registrations. Disabling one client leaves shared Chrome grants and pairing intact. Install only trusted release archives.
+
 Client labels and environment markers are display metadata only. Explicit
 continuation requires the same owner and a live tab in its original group.
 No tool handle survives a successful resume. No permission is inferred from

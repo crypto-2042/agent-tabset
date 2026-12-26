@@ -11,6 +11,7 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "apps/*/test/**/*.ts",
+    "plugins/dsh-agent-tabset/**/*.ts",
     "scripts/**/*.ts"
   ]
 }

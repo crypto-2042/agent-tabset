@@ -6,6 +6,11 @@ AgentTabset gives MCP agents a workspace in your Chrome session. Each task has i
 
 [Install](#install-both-components) · [Try a task](#try-a-task) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Develop](#develop)
 
+<p align="center">
+  <img src="plugins/agent-tabset/docs/screenshots/popup-en.webp" width="312" alt="Toolbar popup with an editable page prompt and risk labels for read_value and write_value" />
+  <img src="plugins/agent-tabset/docs/screenshots/finished-en.webp" width="289" alt="Finished task in the side panel with a summary and the read, write and verification steps that changed 42 to 43" />
+</p>
+
 ## How it works
 
 ```mermaid
@@ -24,7 +29,7 @@ The local Gateway connects your client to Chrome. Before each tool call, the ext
 
 ## Install both components
 
-Use Chrome 140.0.7339.207 or newer, Git, and Node.js 24 or 25 on PATH. Native WebMCP also requires browser and page support. Node 24 is recommended.
+Use Chrome 140.0.7339.207 or newer. For the general agent plugin, install Git and Node.js 24 or 25 on PATH. DeepSeek Harness (DSH) uses its own runtime. Native WebMCP also requires browser and page support. Node 24 is recommended.
 
 <details>
 <summary>1. Load the Chrome extension</summary>
@@ -34,9 +39,9 @@ Download `agent-tabset-chrome-vX.Y.Z.zip` from [GitHub Releases](https://github.
 </details>
 
 <details>
-<summary>2. Install the agent plugin · Codex, Claude Code, CodeBuddy Code, WorkBuddy or Qoder</summary>
+<summary>2. Install the agent plugin · Codex, Claude Code, DSH, CodeBuddy Code, WorkBuddy or Qoder</summary>
 
-Install the agent plugin below or extract the matching `agent-tabset-plugin-vX.Y.Z.zip` for offline use. Keep hidden directories. Select the extracted root for a local marketplace or `plugins/agent-tabset` for direct plugin imports. The Gateway and Skill are bundled. Node.js is still required. Remove duplicate MCP registrations first.
+For **DSH**, use the dedicated `.tgz` below. For other clients, follow the installation steps below or extract the matching `agent-tabset-plugin-vX.Y.Z.zip` for offline use. Keep hidden directories. Select the extracted root for a local marketplace or `plugins/agent-tabset` for direct plugin imports. The Gateway and Skill are bundled. Node.js is still required. Remove duplicate MCP registrations first.
 
 <details>
 <summary>Codex</summary>
@@ -55,6 +60,24 @@ codex plugin add agent-tabset@agent-tabset
 claude plugin marketplace add crypto-2042/agent-tabset
 claude plugin install agent-tabset@agent-tabset
 ```
+
+</details>
+
+<details>
+<summary>DeepSeek Harness (DSH Desktop and Web)</summary>
+
+Download **`agent-tabset-dsh-vX.Y.Z.tgz`** from the [same release](https://github.com/crypto-2042/agent-tabset/releases/latest) as the Chrome extension. Keep the file packed. The bundle supports DSH `>=0.3.0-rc.3 <0.4.0` with a Node 24 or 25 runtime. Remove any manually configured or imported `agent-tabset` MCP server in this DSH profile first, including disabled entries.
+
+**Desktop** — Open **Plugins → Add plugin → Install third-party plugin**. Paste the release asset’s direct `.tgz` URL or the absolute path to the downloaded file. Verify the source, install and enable **AgentTabset**.
+
+**Web** — Run these commands from the download directory, substituting the downloaded version. Check `dsh --version` first. A separately installed CLI can be older than Desktop.
+
+```sh
+dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.5.tgz"
+dsh web
+```
+
+The bundle registers the Gateway and Skill together. In a new conversation ask DSH to call `mcp__agent-tabset__browser_status`. If unpaired, continue with step 3. Disabling the bundle withdraws its tools and Skill. To upgrade a tarball installation, remove the old bundle and install the new file. For Web, remove it with `dsh plugin --profile web remove dsh-agent-tabset`.
 
 </details>
 
@@ -125,11 +148,26 @@ Validation should report `skills` and one MCP server. After installation, look f
 
 Start a new client session and ask it to call `browser_status`. Open the Chrome toolbar popup → **Settings → Gateway → Connect local Gateway**. Allow loopback access when prompted.
 
+<img src="plugins/agent-tabset/docs/screenshots/gateway-en.webp" width="720" alt="Gateway settings with Codex selected, its plugin installation commands and the Connect local Gateway button" />
+
 </details>
 
 ## Try a task
 
-After connecting, open the toolbar popup and select **Try the Playground with sample data**. In Chrome with native WebMCP, copy the first prompt to your paired assistant. Review site access if prompted and watch the value change from 42 to 43 in the new task tab. Try a simulated two-page checkout or a paginated search next. No separate development server or sign-in is needed.
+In Chrome with native WebMCP, open the toolbar popup and select **Try the Playground with sample data**. Under **01 Read and update**, select **Copy prompt** and paste it into your paired assistant’s conversation. No separate development server or sign-in is needed.
+
+<img src="plugins/agent-tabset/docs/screenshots/playground-en.webp" width="800" alt="Read and update, the first Playground example, with the Copy prompt button at the top right" />
+
+<details>
+<summary>How do I review site access on the first run?</summary>
+
+Select **Review site access** on the task card and check the Playground address. The grant allows writes and covers all ports for that host and protocol. You can leave pop-ups unchecked for this example. Select **Grant reviewed site access** to proceed.
+
+<img src="plugins/agent-tabset/docs/screenshots/permission-en.webp" width="360" alt="Site access review for 127.0.0.1 covering all ports, with pop-ups left unchecked" />
+
+</details>
+
+Check that the value changes from **42** to **43** in the new task tab. In the side panel, expand the task under **Finished** to see the initial read, the write and the second read that verified the result. Try a simulated two-page checkout or a paginated search next.
 
 On other sites, open the popup to inspect tools and their declared risk. The preview grants no access. Select **Page prompt** beside the hostname to edit the instructions. Check the path below the editor for private data before selecting **Copy prompt**. The copied text includes the displayed URL without credentials, query or fragment, which can change the destination. The default prompt asks your assistant to discover tools in a new task and wait for instructions.
 
@@ -178,7 +216,7 @@ Choose Install on a market listing to review the package in the same tab. Press 
 
 ### Task windows
 
-Under **Settings → Advanced**, enable **Use a separate window for new AI tasks** to keep new task groups together. Existing groups stay put. Focus a page from the panel to inspect it. Finished pages remain open unless you explicitly close them.
+Under **Settings → Advanced**, enable **Use a separate window for new AI tasks** to keep new task groups together. Existing groups stay put. Select a tab in its Chrome group to inspect it. Finished pages remain open unless you explicitly close them.
 
 Advanced settings can separate new windows by assistant session. Chrome login state and permissions remain shared.
 
@@ -232,6 +270,6 @@ Playground adds English and Chinese, light and dark themes, a paginated product 
 
 ### Distribution
 
-Commit regenerated plugin files alongside their source changes. Publish a GitHub Release tagged `vX.Y.Z` matching the package version. The [workflow](.github/workflows/distribute.yml) checks plugin drift and uploads both ZIPs to that release.
+Commit regenerated plugin files alongside their source changes. Publish a GitHub Release tagged `vX.Y.Z` matching the package version. The [workflow](.github/workflows/distribute.yml) checks plugin drift and uploads the Chrome ZIP, general agent plugin ZIP and independent DSH bundle. Locally, `pnpm build:plugin` writes the DSH artifact to `dist/agent-tabset-dsh-vX.Y.Z.tgz`.
 
 [Architecture](ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Protocol](docs/PROTOCOL.md) · [Adapter SDK](docs/adapter-sdk.md) · [Testing](docs/TESTING.md) · [Dependencies](TECH_STACK.md) · [Agent guide](plugins/agent-tabset/skills/agent-tabset/SKILL.md)

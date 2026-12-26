@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AgentTabset",
+    "description": "在 Chrome 中按任务管理标签页组，调用网页原生 WebMCP 工具和已审核的适配器。"
+  }
+}

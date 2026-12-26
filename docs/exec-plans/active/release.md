@@ -1,6 +1,6 @@
-# Public release 0.2.4
+# Public release 0.2.5
 
-- Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs built by Actions on release publication.
+- Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs plus a DSH tarball built by Actions on release publication.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
 - Before publishing, check [dependencies](../../../TECH_STACK.md), versions, credentials, local paths, [tests](../../TESTING.md) and plugin reproducibility.
 - After publishing, verify the first Actions run and install from GitHub with separate client profiles. Check the release number in Chrome and browser_status.
@@ -44,3 +44,8 @@
 
 - Settings and the popup share toolbar controls. Advanced lists concurrent markets with per-origin download access and catalog refresh. Prior selections remain inactive until explicitly authorized. The popup shows counts and risk in the tool list, with an editable prompt and a separate sanitized address above it.
 - Simplified task cards with a header disclosure and a confirmed delete icon. The original assistant controls pause and resume. The panel lists pages without tab controls, loads retained activity on expansion and omits workspace saving, restoration and error-focus buttons.
+
+## v0.2.5
+
+- Build a separate precompiled DSH bundle for Desktop and Web using the same Gateway, Playground and canonical Skill. The host owns MCP and Skill registration and cleanup. Check archive contents and registration before attaching all three artifacts.
+- Verified local tarball installation, 15 tools, `browser_status` and disable/re-enable in an isolated DSH 0.3.0-rc.3 Web profile. The two READMEs include localized screenshots of the sample task.

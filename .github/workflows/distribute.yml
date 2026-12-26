@@ -28,7 +28,7 @@ jobs:
         run: |
           git status --short -- .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset
           test -z "$(git status --porcelain -- .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset)"
-      - name: Package Chrome extension and offline agent plugin
+      - name: Package Chrome and verify the offline and DSH plugins
         run: |
           version=$(node -p "require('./package.json').version")
           test "$GITHUB_REF_NAME" = "v$version"
@@ -40,10 +40,11 @@ jobs:
           git archive --format=zip -o "$plugin" HEAD .agents/plugins .claude-plugin .codebuddy-plugin plugins/agent-tabset README.md README.zh-CN.md apps/extension/public/logo.svg
           unzip -q "$plugin" -d "$RUNNER_TEMP/offline"
           node scripts/verify-plugin.ts "$RUNNER_TEMP/offline"
-      - name: Attach both packages to the published release
+      - name: Attach all three packages to the published release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$GITHUB_REF_NAME" \
             "$RUNNER_TEMP/agent-tabset-chrome-$GITHUB_REF_NAME.zip" \
-            "$RUNNER_TEMP/agent-tabset-plugin-$GITHUB_REF_NAME.zip" --clobber
+            "$RUNNER_TEMP/agent-tabset-plugin-$GITHUB_REF_NAME.zip" \
+            "dist/agent-tabset-dsh-$GITHUB_REF_NAME.tgz" --clobber

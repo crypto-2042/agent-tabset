@@ -7,6 +7,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { build } from 'rolldown';
+import { packDsh } from './build-dsh.ts';
 import { GATEWAY_VERSION as version } from '../apps/gateway/src/version.ts';
 
 const root = resolve('.');
@@ -109,3 +110,5 @@ for (const client of ['claude', 'codebuddy', 'codex']) {
     },
   );
 }
+
+await packDsh(plugin, version);
