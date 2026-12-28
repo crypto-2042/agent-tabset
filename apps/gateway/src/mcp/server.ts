@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION } from '@agent-tabset/protocol';
-import { MCP_DESCRIPTIONS } from './descriptions.js';
+import { MCP_ANNOTATIONS, MCP_DESCRIPTIONS } from './descriptions.js';
 import { randomUUID } from 'node:crypto';
 import {
   CLIENT_INFO_META_KEY,
@@ -109,6 +109,7 @@ function listToolsResult() {
         name,
         description: MCP_DESCRIPTIONS[name],
         inputSchema: mcpInputSchema(name),
+        annotations: MCP_ANNOTATIONS[name],
       })),
       {
         name: 'browser_status',
@@ -119,7 +120,7 @@ function listToolsResult() {
           properties: {},
           additionalProperties: false,
         },
-        annotations: { readOnlyHint: true },
+        annotations: MCP_ANNOTATIONS.browser_status,
       },
     ],
   });

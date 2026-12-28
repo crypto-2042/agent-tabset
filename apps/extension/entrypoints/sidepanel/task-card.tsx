@@ -431,7 +431,7 @@ export function TaskCard({
     <article
       hidden={hidden}
       id={`task-${task.id}`}
-      class={compact ? 'finished-task' : undefined}
+      class={compact ? 'task-card finished-task' : 'task-card'}
     >
       <div
         class={compact ? 'task-heading task-heading-compact' : 'task-heading'}

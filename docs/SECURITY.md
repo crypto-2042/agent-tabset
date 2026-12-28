@@ -4,6 +4,12 @@
 
 Pairing connects a local agent to the browser. Chrome site grants allow direct calls including writes under your signed-in session. Use per-site grants when possible. Grant all-site access only from Settings and review pop-up permissions separately. Ask the original agent to pause its task. You can close the task’s tab group in Chrome to stop further work on those pages. Revoke site grants in Settings or Chrome.
 
+## Task group access
+
+Adding a web page to a running task’s Chrome group shares its URL and title with that task’s owner. This includes pages added by hand. The owner can manage the tab and use site tools under existing grants. Remove the page from the group to detach it. Returning it to the live group restores membership. Closing a task’s pages can also close manually added members.
+
+The worker checks a live attached member and rechecks both tabs’ group and window in Chrome. A group name or stored ID alone grants nothing. Pinned tabs, privileged pages and tabs already recorded against a different task are excluded. Ungrouped pages require a verified same-window opener. Task membership never grants site permissions or replaces document and tool checks.
+
 ## Runtime boundaries
 
 Multiple assistants may share the same paired socket. Each browser session proves its own connection ID against the socket challenge before dispatch. The Hub rejects duplicate live IDs and mismatched IPC requests. Cancellation and teardown are owner-scoped. Closing the shared socket cancels every owner on it. The online list cannot authorize a call. Exact host revocation invalidates cached tools, queued calls and in-flight calls for that host across ports. Work whose origin is still unknown is canceled conservatively. Wildcard or uncertain revocations invalidate all provider work. Chrome cookies, sign-ins and site grants are shared across tasks.

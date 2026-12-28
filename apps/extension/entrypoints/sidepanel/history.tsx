@@ -177,7 +177,7 @@ export function History({
       {!recovery && !tasks.length && <p>{t('No matching tasks.')}</p>}
       {error && <p role="alert">{error}</p>}
       {managing && (
-        <>
+        <div class="history-management">
           {!recovery && (
             <label class="checkbox-row">
               <input
@@ -203,12 +203,12 @@ export function History({
             disabled={busy || !ids.length}
             onConfirm={() => void run(true)}
           />
-        </>
+        </div>
       )}
       {tasks.slice(0, limit).map((task) => (
-        <div key={task.id}>
+        <div class="history-item" key={task.id}>
           {managing && (
-            <label class="checkbox-row">
+            <label class="checkbox-row history-select">
               <input
                 type="checkbox"
                 disabled={busy}

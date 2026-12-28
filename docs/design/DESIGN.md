@@ -579,3 +579,12 @@ The structural breakpoints that matter for agents: 1440px (content lock), 1068px
 - Dark-mode counterparts for store and accessories utility cards were not surfaced on the analyzed pages; the system documented is the daytime/light-dominant variant Apple ships by default.
 - Atmospheric photography (environment page mountain vista) is a content asset, not a design token; the documented `{component.environment-quote-card}` describes the structural surface only.
 - The exact backdrop-filter blur radius on `{component.sub-nav-frosted}` and `{component.floating-sticky-bar}` is platform-dependent; production CSS uses `saturate(180%) blur(20px)` as a typical baseline but the value isn't formalized as a token.
+
+## Extension workspace application
+
+The popup, Settings and Side Panel apply the utility-card subset of this system rather than the photography-first marketing layout. They share Action Blue, parchment, pearl and hairline tokens, use surface changes instead of decorative shadows or gradients, and keep system fonts for native browser rendering.
+
+- **Popup:** a fixed 380px maximum-density workspace with a sticky utility header, current-page context card, two-source segmented control and one consistent tool-row grammar. Adapter groups, empty states and secondary destinations use the same card radius and border hierarchy. Risk colors communicate declared risk only and never replace the text label. Chrome sizes the action popup from its content, so the page does not use viewport-relative width limits that would collapse it.
+- **Settings:** a 260px desktop section rail beside a maximum 800px content column. Navigation icons use neutral tiles until selected; only the selected icon and committed actions use Action Blue. At 760px and below, sections become a horizontally scrollable single-row navigation instead of a compressed grid.
+- **Side Panel:** remains Tasks-only. A sticky task header, full-width Active/Finished segmented control and consistent active/history cards lead the hierarchy. Progress, next-step and diagnostic surfaces are visually distinct without adding new navigation. History selection and bulk management are grouped with the records they affect.
+- **Accessibility:** semantic status text remains alongside color, task and source tabs retain their keyboard behavior, and primary panel icon/tab targets are at least 44px. Narrow layouts preserve full text wrapping and avoid horizontal page overflow. Reduced-motion mode disables refresh, progress and skeleton animation.

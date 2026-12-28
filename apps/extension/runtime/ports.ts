@@ -41,7 +41,7 @@ export interface BrowserWorkspace {
   groupOpenedTab(
     source: RuntimeTab,
     tabId: number,
-    mode?: 'follow',
+    mode?: 'follow' | 'group',
   ): Promise<BrowserTab | undefined>;
   hasPermission(url: string): Promise<boolean>;
   // Granted host patterns, read from Chrome so out-of-band revocation is reflected.

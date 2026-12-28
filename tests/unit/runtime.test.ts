@@ -1162,6 +1162,73 @@ describe('concurrent provider transactions', () => {
     expect(group).not.toHaveBeenCalled();
     expect(env.browser.focused).toBeUndefined();
   });
+  it('adopts manual group members, preserves site checks and excludes foreign tabs', async () => {
+    const env = await pair();
+    const [source, foreign] = env.browser.live;
+    if (!source || !foreign) throw new Error('Missing tabs');
+    const manual = { ...source, tabId: 3, url: 'https://other.test/manual' };
+    foreign.groupId = source.groupId;
+    env.browser.live.push(
+      manual,
+      { ...manual, tabId: 4, pinned: true },
+      { ...manual, tabId: 5, windowId: 2 },
+      { ...manual, tabId: 6, groupId: -1 },
+    );
+    vi.spyOn(env.browser, 'groupOpenedTab').mockImplementation((_, id) =>
+      Promise.resolve(env.browser.live.find((tab) => tab.tabId === id)),
+    );
+    const list = async () =>
+      result(await env.call('browser_tab_list', { taskId: env.a.id }));
+    const both = { tabs: [{ tabId: 1 }, { tabId: 3 }] };
+    expect(await list()).toMatchObject(both);
+    expect(await list()).toMatchObject(both);
+    env.browser.granted = false;
+    const discover = () =>
+      env.call('browser_webmcp_discover', { taskId: env.a.id, tabId: 3 });
+    expect(await discover()).toMatchObject({
+      error: { code: 'HOST_PERMISSION_REQUIRED' },
+    });
+    manual.groupId = -1;
+    expect(await discover()).toMatchObject({
+      error: { code: 'TAB_NOT_OWNED' },
+    });
+    manual.groupId = source.groupId;
+    expect(await list()).toMatchObject(both);
+  });
+  it('lists a chain of opened tabs in one scan even in reverse tab order', async () => {
+    const env = await pair();
+    const groupId = env.browser.live.find((tab) => tab.tabId === 1)?.groupId;
+    if (groupId === undefined) throw new Error('Missing group');
+    const child = {
+      tabId: 3,
+      openerTabId: 1,
+      windowId: 1,
+      groupId: -1,
+      url: 'https://example.test/child',
+    };
+    const target = {
+      ...child,
+      tabId: 4,
+      openerTabId: 3,
+      url: 'https://example.test/target',
+    };
+    env.browser.live.push(target, child, {
+      ...child,
+      tabId: 5,
+      openerTabId: 99,
+    });
+    const group = vi
+      .spyOn(env.browser, 'groupOpenedTab')
+      .mockImplementation((_, id) =>
+        Promise.resolve({ ...child, tabId: id, groupId }),
+      );
+    expect(
+      result(await env.call('browser_tab_list', { taskId: env.a.id })),
+    ).toMatchObject({
+      tabs: [{ tabId: 1 }, { tabId: 3 }, { tabId: 4 }],
+    });
+    expect(group).toHaveBeenCalledTimes(2);
+  });
   it('adopts a tab opened from an owned page after the call returned', async () => {
     const env = await pair();
     env.browser.live.push({

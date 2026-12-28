@@ -245,14 +245,16 @@ export class ChromeWorkspace implements BrowserWorkspace {
   async groupOpenedTab(
     source: RuntimeTab,
     tabId: number,
-    mode?: 'follow',
+    mode?: 'follow' | 'group',
   ): Promise<BrowserTab | undefined> {
     const [opener, tab] = await Promise.all([
       chrome.tabs.get(source.tabId),
       chrome.tabs.get(tabId),
     ]);
     if (
-      tab.openerTabId !== source.tabId ||
+      (mode === 'group'
+        ? tab.groupId !== source.groupId || source.groupId < 0
+        : tab.openerTabId !== source.tabId) ||
       opener.groupId !== source.groupId ||
       opener.windowId !== source.windowId ||
       tab.windowId !== source.windowId ||

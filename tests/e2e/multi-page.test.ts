@@ -554,6 +554,35 @@ test('multi-page plan: read A, fill and submit B in one Task', async () => {
     expect(
       typeof form.value === 'string' ? JSON.parse(form.value) : form.value,
     ).toEqual({ filled: null, submitted: null });
+    // A user can put an existing, openerless tab in the group and remove it.
+    const manualId = await worker.evaluate(`(async () => {
+      const source = await chrome.tabs.get(${openOrder.tabId});
+      const manual = await chrome.tabs.create({windowId: source.windowId, active: false, url: ${JSON.stringify(origin + '/b?manual')}});
+      await chrome.tabs.group({tabIds: [manual.id], groupId: source.groupId});
+      return manual.id;
+    })()`);
+    if (typeof manualId !== 'number') throw new Error('Missing manual tab');
+    const manualListed = async () =>
+      parse(
+        TabListResultSchema,
+        await mcp.call('browser_tab_list', { taskId: follow.task.id }),
+      ).tabs.some(
+        (tab) => tab.tabId === manualId && tab.url === origin + '/b?manual',
+      );
+    await expect.poll(manualListed).toBe(true);
+    const manualTools = parse(
+      ToolListResultSchema,
+      await mcp.call('browser_webmcp_discover', {
+        taskId: follow.task.id,
+        tabId: manualId,
+      }),
+    );
+    expect(manualTools.tools.map((tool) => tool.name)).toContain(
+      'read_order_form',
+    );
+    await worker.evaluate(`chrome.tabs.ungroup(${manualId})`);
+    await expect.poll(manualListed).toBe(false);
+    await worker.evaluate(`chrome.tabs.remove(${manualId})`);
     // The panel reads the live projection, which must strip browser-only tab
     // fields (opener/pinned) before schema validation.
     await panel.getByRole('tab', { name: 'Active (1)' }).click();

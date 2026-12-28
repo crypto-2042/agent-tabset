@@ -6,6 +6,7 @@ import {
   safeParse,
   RuntimeFailure,
   ToolDescriptorSchema,
+  toolRisk,
 } from '@agent-tabset/protocol';
 import type {
   DiscoveryReason,
@@ -352,7 +353,7 @@ export class NativeWebMcpProvider implements WebMcpProvider {
       throw new RuntimeFailure('WEBMCP_EXECUTION_FAILED');
     const documentId = result.documentId;
     return native.tools.map((tool, index) => {
-      const id = `native:${generation}:${index}`;
+      const id = `native:${generation}:${index}:${toolRisk(tool)}`;
       return parse(ToolDescriptorSchema, {
         ...tool,
         id,

@@ -278,6 +278,8 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
     const read = tools.find((tool) => tool.name === 'read_title');
     const dangerous = tools.find((tool) => tool.name === 'dangerous');
     if (!read || !dangerous) throw new Error('Adapter tools missing');
+    expect(read.id).toMatch(/:READ$/);
+    expect(dangerous.id).toMatch(/:CONSEQUENTIAL$/);
     expect(read).toMatchObject({
       source: 'adapter',
       adapterId: 'fixture-adapter',
@@ -898,6 +900,7 @@ test('User-installed adapter → isolated task tool → revocation', async () =>
       'yes',
     );
     expect(updatedRead.annotations?.readOnlyHint).toBe(false);
+    expect(updatedRead.id).toMatch(/:WRITE$/);
     expect(await call(updatedRead.id)).toMatchObject({
       status: 'completed',
       value: { title: 'No tools here' },

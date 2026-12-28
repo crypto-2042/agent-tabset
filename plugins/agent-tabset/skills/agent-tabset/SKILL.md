@@ -56,7 +56,9 @@ changes its registrations, rediscover. Never retry a write on an ambiguous resul
 
 ## Open a workspace and get tools
 
-Supply a plan when the route is known. When the route depends on discovery, start with the goal and entry URL, and update the next step as you learn more.
+Creation saves local display metadata. An optional URL opens a real Chrome tab
+and discovers definitions. Neither the plan nor any discovered callback runs
+during creation. Keep creation separate from site tool calls.
 
 Prefer one call:
 
@@ -70,8 +72,9 @@ browser_task_create {
 → { task, tab, discovery: { tools: [...], reason? } }
 ```
 
-Always pass `description` and, when the work has clear steps, `plan`. The Side Panel
-shows them in the normal task view; users do not see raw tool IDs or lifecycle enums.
+Keep the description brief and include a plan only for known steps. Omit
+credentials, private page content and tool payloads. Update the next step
+as you learn more.
 
 - Match tools by `name`, `description` and `inputSchema`; call with the exact returned
   `id` as `toolId`. Do not guess tool names.
@@ -124,6 +127,11 @@ Rules for this pattern:
 browser_webmcp_call { taskId, tabId, toolId, arguments }
 ```
 
+- Use discovery annotations to assess each call. A tool ID may end in
+  `:READ`, `:WRITE` or `:CONSEQUENTIAL`. Pass it unchanged. A consequential
+  hint takes priority over a read hint. Treat missing hints as possible writes.
+  Even declared reads may expose sensitive data. Check the destination and
+  arguments against the user request.
 - All discovered native and Adapter tools execute directly once the Task owns the tab and
   Chrome site access is granted.
 - Keep `arguments` valid against the tool's `inputSchema`; invalid arguments are not
@@ -147,7 +155,11 @@ If the page may open the tab after the call returns, call `browser_tab_list`; a 
 same-window tab opened from an owned page joins the Task automatically. Discover on it once
 its HTTP(S) URL has committed.
 If the tab or its committed URL is missing, poll the list briefly in the same
-Task. Never replay the click to check whether it succeeded.
+Task (for example after 250 ms, 1 s and 3 s). Check for a changed URL on
+the original tab too. A web tab added manually to a running task’s live group also joins the
+task without an opener. Tabs from another task remain excluded. Outside
+the group, Chrome must identify a same-window opener.
+Never replay the click to check whether it succeeded.
 
 - If a tool returns a navigation intent (for example
   `{ "navigation": { "url": "https://…", "disposition": "new-tab" } }`) or a URL it asks you

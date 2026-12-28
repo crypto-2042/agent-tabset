@@ -460,7 +460,22 @@ function Panel() {
           </div>
         )}
         {snapshot && !tasks.length && (
-          <div class="empty-card">
+          <div class="empty-card workspace-empty">
+            <span class="workspace-empty-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 32 32"
+                width="30"
+                height="30"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 8.5h22v16H5zM5 13h22M10 8.5V5h12v3.5" />
+                <path d="m16 16 1.2 2.8L20 20l-2.8 1.2L16 24l-1.2-2.8L12 20l2.8-1.2Z" />
+              </svg>
+            </span>
             <h3>{t('No tasks yet.')}</h3>
             <p class="empty-copy">
               {connection === 'connected'

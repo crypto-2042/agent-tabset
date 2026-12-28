@@ -30,6 +30,7 @@ import {
 // changed without a Task in scope.
 export function SettingsPage() {
   const [hash, setHash] = useState(window.location.hash);
+  const sectionNav = useRef<HTMLElement>(null);
   useEffect(() => {
     function onHash() {
       setHash(window.location.hash);
@@ -145,6 +146,26 @@ export function SettingsPage() {
       ? 'debug-mode'
       : (sections.find((item) => hash === '#section-' + item.id)?.id ??
         'gateway');
+  useEffect(() => {
+    const nav = sectionNav.current;
+    if (!nav) return;
+    const revealCurrent = () => {
+      const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!current || nav.scrollWidth <= nav.clientWidth) return;
+      const navBox = nav.getBoundingClientRect();
+      const currentBox = current.getBoundingClientRect();
+      const inset = 8;
+      if (currentBox.left < navBox.left + inset) {
+        nav.scrollLeft += currentBox.left - navBox.left - inset;
+      } else if (currentBox.right > navBox.right - inset) {
+        nav.scrollLeft += currentBox.right - navBox.right + inset;
+      }
+    };
+    revealCurrent();
+    const observer = new ResizeObserver(revealCurrent);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [active]);
   return (
     <main class="settings-page">
       <header class="global-nav">
@@ -159,7 +180,11 @@ export function SettingsPage() {
       <div class="settings-layout">
         <aside class="settings-sidebar">
           <h1>{t('Settings')}</h1>
-          <nav class="settings-summary" aria-label={t('Settings sections')}>
+          <nav
+            ref={sectionNav}
+            class="settings-summary"
+            aria-label={t('Settings sections')}
+          >
             {sections.map((item) => (
               <a
                 key={item.id}

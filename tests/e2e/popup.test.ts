@@ -103,7 +103,7 @@ test('popup keeps source labels readable with many tools', async () => {
       tools: [...nativeTools, ...adapterTools],
     };
     const popup = await context.newPage();
-    await popup.setViewportSize({ width: 360, height: 640 });
+    await popup.setViewportSize({ width: 380, height: 640 });
     await popup.addInitScript(
       ({ snapshot, scan, installed }) => {
         Reflect.set(globalThis, '__popupSnapshot', snapshot);
@@ -226,6 +226,13 @@ test('popup keeps source labels readable with many tools', async () => {
       },
     );
     await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    // The toolbar popup must keep its fixed width when Chrome measures it;
+    // a viewport-relative maximum collapses the real action popup.
+    await popup.setViewportSize({ width: 300, height: 640 });
+    expect(
+      await popup.evaluate(() => document.body.getBoundingClientRect().width),
+    ).toBe(380);
+    await popup.setViewportSize({ width: 380, height: 640 });
     await expect(
       popup.getByRole('heading', { name: 'AgentTabset', exact: true }),
     ).toBeVisible();
@@ -245,6 +252,22 @@ test('popup keeps source labels readable with many tools', async () => {
       'Open side panel',
       'Settings',
     ]);
+    expect(
+      await popup.locator('.popup-header').evaluate((header) => {
+        const headerBox = header.getBoundingClientRect();
+        const brandBox = header.querySelector('h1')?.getBoundingClientRect();
+        const actionsBox = header
+          .querySelector('.popup-actions')
+          ?.getBoundingClientRect();
+        return (
+          !!brandBox &&
+          !!actionsBox &&
+          headerBox.height <= 64 &&
+          brandBox.right <= actionsBox.left &&
+          actionsBox.right <= headerBox.right
+        );
+      }),
+    ).toBe(true);
     const overview = popup.getByRole('region', { name: 'Current page' });
     await expect(overview).toContainText('example.test');
     await expect(overview).not.toContainText('12 tools');

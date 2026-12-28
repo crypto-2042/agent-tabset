@@ -140,6 +140,31 @@ test('language and theme follow Settings across extension pages', async () => {
     await expect(
       settings.getByRole('combobox', { name: 'Theme', exact: true }),
     ).toHaveValue('system');
+    await settings.evaluate(() => {
+      window.location.hash = '#section-about';
+    });
+    await expect(settings.locator('#section-about')).toBeVisible();
+    await settings.setViewportSize({ width: 375, height: 760 });
+    const navigation = settings.locator('.settings-summary');
+    await expect(navigation).toHaveCSS('display', 'flex');
+    await expect
+      .poll(() =>
+        navigation.evaluate((nav) => {
+          const current = nav.querySelector('[aria-current="page"]');
+          if (!current) return false;
+          const navBox = nav.getBoundingClientRect();
+          const currentBox = current.getBoundingClientRect();
+          return (
+            currentBox.left >= navBox.left && currentBox.right <= navBox.right
+          );
+        }),
+      )
+      .toBe(true);
+    expect(
+      await settings.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
   } finally {
     await context.close();
   }

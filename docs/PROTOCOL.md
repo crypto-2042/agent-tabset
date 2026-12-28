@@ -31,6 +31,14 @@ The WebSocket subprotocol `agent-tabset.sessions.v2` supports multiple independe
 
 For older Gateways the panel falls back to active connection `stats`. Each authenticated browser operation reply increments `requests` and updates `lastResponseAt` in Unix milliseconds. Replies to `browser_webmcp_call` increment `toolCalls`, including rejected calls. Error replies increment `errors`. The counters overlap. Handshakes, cancellation frames and Gateway-only diagnostics are excluded. Legacy extension counters reset on authentication.
 
+## Tool annotations and tab ownership
+
+MCP annotations describe the requested operation. Task creation stores display metadata locally. Supplying a URL also navigates and optionally discovers definitions. Only `browser_webmcp_call` invokes a provider callback. Its static hints cover writes as well as reads. Closing a tab may lose unsaved changes.
+
+Newly discovered tool IDs end in `:READ`, `:WRITE` or `:CONSEQUENTIAL` so the declared risk is visible in call arguments. Pass the complete ID unchanged. Existing handles without a suffix use the same registry checks. Consequential hints override read hints and unknown risk defaults to WRITE. These labels cannot guarantee behavior or authorize a call.
+
+Workspace reconciliation may group new tabs before returning a snapshot. For running or created tasks, it accepts HTTP(S) tabs in the same live group and window as an attached member, including manually added tabs without openers. Ungrouped tabs require a verified same-window Chrome opener chain. Multiple hops can join in one scan. Pinned tabs and tabs recorded against another task are excluded. Detached tabs can rejoin their original task when placed back into its live group. Outside the call watcher, a web URL or pending web navigation is required. If a tab opens asynchronously, poll `browser_tab_list` briefly and wait for a committed URL before discovery. Never replay a click to check the result.
+
 ## Progressive discovery
 
 The MCP Gateway accepts optional `detail` on create, tab open and discover. The default `full` preserves the existing response. With `compact`, each tool includes id, name, source and, when present, adapterId, annotations and up to 160 characters of description. Use task and tab IDs from the enclosing result or request. Issues and reasons remain visible. Explicit discovery accepts an exact, case-sensitive `name`. It returns every matching provider, or an empty array if none match. Omit detail to retrieve complete schemas and use the latest IDs. Each request runs ordinary authorized discovery. The Gateway filters only after validating the full response.

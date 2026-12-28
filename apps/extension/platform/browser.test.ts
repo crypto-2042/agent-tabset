@@ -53,6 +53,38 @@ it('declines ambiguous opener candidates and ignores other windows', () => {
   }
 });
 
+it('rechecks both group members without moving an openerless tab back', async () => {
+  const source = { tabId: 1, groupId: 5, windowId: 2 };
+  const anchor = { id: 1, groupId: 5, windowId: 2 };
+  const target = {
+    id: 2,
+    groupId: 5,
+    windowId: 2,
+    url: 'https://example.test/',
+  };
+  const group = vi.fn();
+  vi.stubGlobal('chrome', {
+    tabGroups: { TAB_GROUP_ID_NONE: -1 },
+    tabs: {
+      get: (id: number) => Promise.resolve(id === 1 ? anchor : target),
+      group,
+    },
+  });
+  try {
+    const browser = new ChromeWorkspace();
+    const check = () => browser.groupOpenedTab(source, 2, 'group');
+    expect(await check()).toMatchObject({ tabId: 2, groupId: 5 });
+    target.groupId = -1;
+    expect(await check()).toBeUndefined();
+    target.groupId = 5;
+    anchor.groupId = 6;
+    expect(await check()).toBeUndefined();
+    expect(group).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('groups a blank opener tab before its URL commits', async () => {
   const group = vi.fn().mockResolvedValue(5);
   vi.stubGlobal('chrome', {

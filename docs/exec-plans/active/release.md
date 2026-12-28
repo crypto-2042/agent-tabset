@@ -1,4 +1,4 @@
-# Public release 0.2.5
+# Public release 0.2.6
 
 - Use a single default branch, committed plugin and versioned Chrome and offline plugin ZIPs plus a DSH tarball built by Actions on release publication.
 - Keep wire version 2 and Adapter schema version 3 independent of the release number.
@@ -22,6 +22,7 @@
 - Combined source selection and counts into Native and Market WebMCP tabs. Advanced settings use window switches and keep the selected activation mode visible while saving. Manual index refresh powers recommendations and update checks.
 - Added authenticated, task-free `browser_adapter_list` discovery with per-host descriptions. Page discovery and invocation checks remain unchanged.
 - Side panel steps show outcome, risk and duration tags. Single-page steps stay flat. Multi-page steps nest under consecutive page headings in execution order.
+- Unified popup, Settings and Side Panel around the shared utility-card system: clearer page and task context, segmented source/state navigation, responsive Settings navigation, consistent status treatments and less nested history/task chrome. Existing permissions, task controls and selection confirmations are unchanged.
 
 ## v0.2.1
 
@@ -49,3 +50,8 @@
 
 - Build a separate precompiled DSH bundle for Desktop and Web using the same Gateway, Playground and canonical Skill. The host owns MCP and Skill registration and cleanup. Check archive contents and registration before attaching all three artifacts.
 - Verified local tarball installation, 15 tools, `browser_status` and disable/re-enable in an isolated DSH 0.3.0-rc.3 Web profile. The two READMEs include localized screenshots of the sample task.
+
+## v0.2.6
+
+- Refresh the English and Chinese README images for the new popup, Settings and task UI. Publish all three packages from the same release commit.
+- Added operation-specific MCP annotations and visible declared risk on newly issued tool IDs. Reconciliation accepts manually grouped web tabs against a live task member and verifies same-window opener chains in one scan regardless of tab ordering. Foreign task memberships remain isolated. No new permissions or wire methods.

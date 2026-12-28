@@ -201,6 +201,10 @@ async function verticalSlice() {
       worker.evaluate(`chrome.tabs.get(${opened.tabId}).then(t=>t.active)`);
     expect(await isActive()).toBe(false);
     expect(read.annotations?.readOnlyHint).toBe(true);
+    expect(read.id).toMatch(/:READ$/);
+    expect(write.id).toMatch(/:WRITE$/);
+    if (dangerous.annotations?.consequentialHint)
+      expect(dangerous.id).toMatch(/:CONSEQUENTIAL$/);
     // Chrome added consequentialHint in 154. Older engines expose no hint.
     expect(dangerous.annotations?.consequentialHint).toBe(
       test.info().project.metadata['chromeMajor'] !== 150,

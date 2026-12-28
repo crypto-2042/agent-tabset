@@ -689,7 +689,7 @@ export default defineBackground(() => {
     void runtime.reconcile().catch(reportRuntimeError);
   };
   chrome.tabs.onCreated.addListener((tab) => {
-    if (tab.openerTabId !== undefined) workspaceChanged();
+    if (tab.openerTabId !== undefined || tab.groupId >= 0) workspaceChanged();
     else invalidateWorkspace();
   });
   chrome.tabs.onMoved.addListener(workspaceChanged);
@@ -727,7 +727,9 @@ export default defineBackground(() => {
       if (runtimeAttention.relevantTab(tabId)) refreshRuntimeAttention();
       // Invalidation and late adoption share a single serialized scan.
       const openedTarget =
-        change.url !== undefined && tab.openerTabId !== undefined;
+        groupChanged ||
+        (change.url !== undefined &&
+          (tab.openerTabId !== undefined || tab.groupId >= 0));
       void runtime.invalidate(tabId, openedTarget).catch(reportRuntimeError);
     } else if (groupChanged) workspaceChanged();
     else if (change.title !== undefined) invalidateWorkspace();

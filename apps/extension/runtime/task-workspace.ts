@@ -136,78 +136,89 @@ export class TaskWorkspace {
     for (const emit of traces) await emit();
     return { tasks, session, live };
   }
-  // Chrome can group a tab opened from an owned page even when the tool result
-  // arrived first or the navigation has not committed yet. Adopting by the
-  // browser-observed opener keeps the Task index aligned with the visible group.
   private async adoptOpenedTabs(
     tasks: TaskDto[],
     session: SessionStore,
     liveById: Map<number, BrowserTab>,
   ) {
-    const attached = new Map(
-      session.tabs
-        .filter((member) => member.membership === 'attached')
-        .map((member) => [member.tabId, member]),
+    const queue = session.tabs.filter(
+      (member) => member.membership === 'attached',
     );
-    const owned = new Set(session.tabs.map((member) => member.tabId));
-    const tasksById = new Map(tasks.map((task) => [task.id, task]));
-    const adopted: { task: TaskDto; tab: BrowserTab }[] = [];
-    for (const candidate of liveById.values()) {
+    // Only a live attached member can vouch for a Chrome group. Never use
+    // a stored group ID or a group title alone to establish ownership.
+    const anchors = new Map<number, number>();
+    for (const member of queue) {
+      if (liveById.get(member.tabId)?.groupId === member.groupId)
+        anchors.set(member.groupId, member.tabId);
+    }
+    const known = new Map(session.tabs.map((member) => [member.tabId, member]));
+    const children = new Map<number, BrowserTab[]>();
+    for (const tab of liveById.values()) {
       if (
-        candidate.openerTabId === undefined ||
-        candidate.pinned ||
-        owned.has(candidate.tabId)
+        known.get(tab.tabId)?.membership === 'attached' ||
+        tab.pinned ||
+        (!tab.url && !tab.navigationPending)
       )
         continue;
-      if (session.tabs.length >= MAX_LIST_ITEMS) break;
-      // Background adoption waits for a web target. A blank or privileged tab
-      // (for example the Side Panel opened by the browser) is not part of the
-      // workspace; the in-call follow path may still adopt a blank page because
-      // the watcher observed its creation during the callback.
-      if (!candidate.url && candidate.navigationPending !== true) continue;
-      const opener = liveById.get(candidate.openerTabId);
-      if (opener?.windowId !== candidate.windowId) continue;
-      const member = attached.get(opener.tabId);
-      if (member?.groupId !== opener.groupId) continue;
+      const source =
+        tab.groupId === -1 ? tab.openerTabId : anchors.get(tab.groupId);
+      if (source === undefined) continue;
+      const siblings = children.get(source) ?? [];
+      siblings.push(tab);
+      children.set(source, siblings);
+    }
+    const tasksById = new Map(tasks.map((task) => [task.id, task]));
+    const adopted: { task: TaskDto; tab: BrowserTab }[] = [];
+    // Traverse from verified members so a child can itself open another tab
+    // before the next scan, regardless of Chrome's tab ordering.
+    for (const member of queue) {
+      const opener = liveById.get(member.tabId);
+      if (member.groupId !== opener?.groupId) continue;
       const task = tasksById.get(member.taskId);
       if (
         !task ||
         (task.state.status !== 'RUNNING' && task.state.status !== 'CREATED')
       )
         continue;
-      const tab = await this.attach(
-        task,
-        session,
-        opener,
-        candidate.tabId,
-      ).catch(() => undefined);
-      if (!tab) continue;
-      owned.add(candidate.tabId);
-      liveById.set(candidate.tabId, tab);
-      adopted.push({ task, tab });
+      for (const candidate of children.get(opener.tabId) ?? []) {
+        if (candidate.windowId !== opener.windowId) continue;
+        const previous = known.get(candidate.tabId);
+        if (
+          previous &&
+          (previous.taskId !== task.id || candidate.groupId !== member.groupId)
+        )
+          continue;
+        if (!previous && session.tabs.length >= MAX_LIST_ITEMS) continue;
+        const tab = await (
+          candidate.groupId === member.groupId
+            ? this.browser.groupOpenedTab(opener, candidate.tabId, 'group')
+            : this.browser.groupOpenedTab(opener, candidate.tabId)
+        ).catch(() => undefined);
+        if (!tab) continue;
+        queue.push(this.attach(task, session, tab, previous));
+        liveById.set(candidate.tabId, tab);
+        adopted.push({ task, tab });
+      }
     }
     return adopted;
   }
 
-  private async attach(
+  private attach(
     task: TaskDto,
     session: SessionStore,
-    source: RuntimeTab,
-    tabId: number,
-    signal?: AbortSignal,
+    tab: BrowserTab,
+    previous?: Membership,
   ) {
-    const tab = signal
-      ? await this.browser.groupOpenedTab(source, tabId, 'follow')
-      : await this.browser.groupOpenedTab(source, tabId);
-    if (!tab || signal?.aborted) return undefined;
     const member = createTaskTab(
       domain(task),
       task.owner.connectionId,
-      tabId,
+      tab.tabId,
       Math.max(Date.now(), task.updatedAt),
     );
-    session.tabs.push({ ...member, groupId: tab.groupId });
-    return tab;
+    const attached = { ...member, groupId: tab.groupId };
+    if (previous) Object.assign(previous, attached);
+    else session.tabs.push(attached);
+    return attached;
   }
 
   private recordOpened(task: TaskDto, tab: RuntimeTab) {
@@ -244,8 +255,9 @@ export class TaskWorkspace {
       };
     }
     if (session.tabs.length >= MAX_LIST_ITEMS) return undefined;
-    const tab = await this.attach(task, session, source, tabId, signal);
-    if (!tab) return undefined;
+    const tab = await this.browser.groupOpenedTab(source, tabId, 'follow');
+    if (!tab || signal.aborted) return undefined;
+    this.attach(task, session, tab);
     await this.repository.saveSession(session);
     if (risk && !signal.aborted)
       await this.browser.focus(tabId, tab.groupId, risk).catch(() => {});

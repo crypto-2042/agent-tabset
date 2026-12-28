@@ -440,7 +440,7 @@ export class AdapterWebMcpProvider implements WebMcpProvider {
               untrustedContentHint: true,
               ...(metadata?.annotations?.debugging ? { debugging: true } : {}),
             },
-            id: `adapter:${record.revision}:${crypto.randomUUID()}`,
+            id: `adapter:${record.revision}:${crypto.randomUUID()}:${declared.risk}`,
             taskId,
             tabId: tab.tabId,
             documentId,

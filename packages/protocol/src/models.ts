@@ -226,7 +226,7 @@ export type TaskTabDto = v.InferOutput<typeof TaskTabSchema>;
 export type ToolDescriptor = v.InferOutput<typeof ToolDescriptorSchema>;
 
 export function toolRisk(
-  tool: ToolDescriptor,
+  tool: Pick<ToolDescriptor, 'annotations'>,
 ): 'READ' | 'WRITE' | 'CONSEQUENTIAL' {
   return tool.annotations?.consequentialHint
     ? 'CONSEQUENTIAL'

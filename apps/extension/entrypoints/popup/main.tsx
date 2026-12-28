@@ -40,7 +40,6 @@ async function activeTab() {
 }
 
 type Scan = Awaited<ReturnType<typeof scanPage>>;
-type ScanTool = Extract<Scan, { ok: true }>['tools'][number];
 type SourceTab = 'native' | 'adapter';
 type Risk = 'READ' | 'WRITE' | 'CONSEQUENTIAL';
 
@@ -138,12 +137,6 @@ function groupedDiscoveredAdapterTools(
     }
   }
   return [...groups.values()];
-}
-
-function riskOf(tool: ScanTool): Risk {
-  if (tool.annotations?.consequentialHint) return 'CONSEQUENTIAL';
-  if (tool.annotations?.readOnlyHint === true) return 'READ';
-  return 'WRITE';
 }
 
 function riskLabel(risk: Risk): string {
@@ -373,7 +366,25 @@ function PagePrompt({ site }: { site: URL }) {
   return (
     <section class="popup-prompt" aria-label={t('Current page')}>
       <div class="popup-page">
-        <bdi title={site.host}>{site.host}</bdi>
+        <span class="popup-page-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+          </svg>
+        </span>
+        <div class="popup-page-copy">
+          <small>{t('Current page')}</small>
+          <bdi title={site.host}>{site.host}</bdi>
+        </div>
         <button
           aria-expanded={expanded}
           onClick={() => {
@@ -533,7 +544,7 @@ function Popup() {
         ...(tool.annotations?.debugging ? { debugging: true } : {}),
         ...(tool.description ? { description: tool.description } : {}),
         source: 'native' as const,
-        risk: riskOf(tool),
+        risk: toolRisk(tool),
       }))
     : nativeCached;
   const matchingAdapters = site
@@ -685,6 +696,7 @@ function Popup() {
             onClick={refresh}
           >
             <svg
+              class={refreshing ? 'is-refreshing' : undefined}
               viewBox="0 0 24 24"
               width="15"
               height="15"
@@ -759,6 +771,7 @@ function Popup() {
             <AgentIcon kind={kind} />
           </span>
           <div class="popup-task-copy">
+            <small class="popup-task-eyebrow">{t('Task')}</small>
             <strong>{task?.title ?? t('Task')}</strong>
             <small>{task ? agentLabel(task) : t('AI agent')}</small>
           </div>
@@ -856,48 +869,50 @@ function Popup() {
               : {})}
           />
         ))}
-      {site &&
-        !refreshing &&
-        !error &&
-        !native.length &&
-        !matchingAdapters.length &&
-        !accessRequired &&
-        live?.marketplaces &&
-        !catalogs.length && (
+      <div class="popup-footer">
+        {site &&
+          !refreshing &&
+          !error &&
+          !native.length &&
+          !matchingAdapters.length &&
+          !accessRequired &&
+          live?.marketplaces &&
+          !catalogs.length && (
+            <button
+              class="popup-link"
+              onClick={() =>
+                openLocation(
+                  chrome.runtime.getURL('options.html#section-marketplace'),
+                )
+              }
+            >
+              {t('Set up or refresh the adapter catalog')}
+            </button>
+          )}
+        {suggestions.map(({ origin, item }) => (
           <button
+            key={origin + item.detailPath}
             class="popup-link"
+            onClick={() => openLocation(origin + item.detailPath)}
+          >
+            {t('View suggested adapter')} · {item.title}
+            <small>{origin}</small>
+          </button>
+        ))}
+        {live?.connection === 'connected' && (
+          <button
+            class="popup-link popup-demo"
             onClick={() =>
               openLocation(
-                chrome.runtime.getURL('options.html#section-marketplace'),
+                `http://127.0.0.1:${PAIRING_DISCOVERY_PORT}/playground/`,
               )
             }
           >
-            {t('Set up or refresh the adapter catalog')}
+            <span>{t('Try the Playground with sample data')}</span>
+            <span aria-hidden="true">↗</span>
           </button>
         )}
-      {suggestions.map(({ origin, item }) => (
-        <button
-          key={origin + item.detailPath}
-          class="popup-link"
-          onClick={() => openLocation(origin + item.detailPath)}
-        >
-          {t('View suggested adapter')} · {item.title}
-          <small>{origin}</small>
-        </button>
-      ))}
-      {live?.connection === 'connected' && (
-        <button
-          class="popup-link popup-demo"
-          onClick={() =>
-            openLocation(
-              `http://127.0.0.1:${PAIRING_DISCOVERY_PORT}/playground/`,
-            )
-          }
-        >
-          {t('Try the Playground with sample data')}{' '}
-          <span aria-hidden="true">↗</span>
-        </button>
-      )}
+      </div>
     </main>
   );
 }

@@ -90,6 +90,31 @@ describe('MCP gateway', () => {
         if (typeof name !== 'string' || typeof description !== 'string')
           throw new Error('Missing tool description');
         descriptions.set(name, description);
+        expect(tool['annotations']).toMatchObject({
+          readOnlyHint: [
+            'browser_status',
+            'browser_task_get',
+            'browser_task_list',
+            'browser_adapter_list',
+            'browser_tab_list',
+            'browser_webmcp_discover',
+          ].includes(name),
+          openWorldHint: [
+            'browser_task_create',
+            'browser_tab_open',
+            'browser_webmcp_discover',
+            'browser_webmcp_call',
+          ].includes(name),
+        });
+        if (
+          name === 'browser_task_create' ||
+          name === 'browser_webmcp_call' ||
+          name === 'browser_tab_close'
+        )
+          expect(tool['annotations']).toMatchObject({
+            destructiveHint: name !== 'browser_task_create',
+            idempotentHint: false,
+          });
       }
       expect(JSON.stringify(replies[0])).toContain(
         'browser_task_create({title, url, description?, plan?})',

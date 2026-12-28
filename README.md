@@ -7,7 +7,7 @@ AgentTabset gives MCP agents a workspace in your Chrome session. Each task has i
 [Install](#install-both-components) · [Try a task](#try-a-task) · [Settings](#settings) · [Troubleshooting](#troubleshooting) · [Develop](#develop)
 
 <p align="center">
-  <img src="plugins/agent-tabset/docs/screenshots/popup-en.webp" width="312" alt="Toolbar popup with an editable page prompt and risk labels for read_value and write_value" />
+  <img src="plugins/agent-tabset/docs/screenshots/popup-en.webp" width="302" alt="Toolbar popup with an editable page prompt and risk labels for read_value and write_value" />
   <img src="plugins/agent-tabset/docs/screenshots/finished-en.webp" width="289" alt="Finished task in the side panel with a summary and the read, write and verification steps that changed 42 to 43" />
 </p>
 
@@ -24,6 +24,8 @@ flowchart LR
 ```
 
 The local Gateway connects your client to Chrome. Before each tool call, the extension verifies the task owner, tab membership, current document, site access and tool identity.
+
+**Adding a web tab to a running task’s Chrome group shares it with the assistant.** The assistant can see its title and URL, manage the tab and use tools under existing site grants. Move it out of the group to detach it. Tabs owned by other tasks stay separate.
 
 **Site access allows writes.** Start with one trusted site. Pages without tools return an explicit result. There is no fallback to screen capture, DOM automation or arbitrary JavaScript.
 
@@ -73,7 +75,7 @@ Download **`agent-tabset-dsh-vX.Y.Z.tgz`** from the [same release](https://githu
 **Web** — Run these commands from the download directory, substituting the downloaded version. Check `dsh --version` first. A separately installed CLI can be older than Desktop.
 
 ```sh
-dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.5.tgz"
+dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.6.tgz"
 dsh web
 ```
 

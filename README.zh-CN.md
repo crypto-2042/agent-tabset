@@ -7,8 +7,8 @@ AgentTabset 让 MCP 智能体在你正在使用的 Chrome 中工作。每个任�
 [安装](#安装浏览器扩展和智能体插件) · [尝试第一个任务](#尝试第一个任务) · [设置](#设置) · [排查问题](#排查问题) · [本地开发](#本地开发)
 
 <p align="center">
-  <img src="plugins/agent-tabset/docs/screenshots/popup-zh-CN.webp" width="312" alt="工具栏弹窗中可编辑页面任务提示词，并查看 read_value 和 write_value 的读写风险" />
-  <img src="plugins/agent-tabset/docs/screenshots/finished-zh-CN.webp" width="287" alt="侧边栏显示已结束的任务，先读取数值，再写入 43，最后再次读取并确认结果" />
+  <img src="plugins/agent-tabset/docs/screenshots/popup-zh-CN.webp" width="302" alt="工具栏弹窗中可编辑页面任务提示词，并查看 read_value 和 write_value 的读写风险" />
+  <img src="plugins/agent-tabset/docs/screenshots/finished-zh-CN.webp" width="288" alt="侧边栏显示已结束的任务，先读取数值，再写入 43，最后再次读取并确认结果" />
 </p>
 
 ## 工作原理
@@ -24,6 +24,8 @@ flowchart LR
 ```
 
 本地网关将客户端连接到 Chrome。每次调用工具前，扩展都会核对任务归属、标签页是否仍在组内、当前文档、网站授权和工具身份。
+
+**手动把网页加入运行中任务的 Chrome 标签组，也会将该页共享给助手。** 助手可以查看标题和网址、管理标签页，并在已有网站授权范围内调用工具。移出组即可解除关联。其他任务的标签页不会自动转移。
 
 **网站授权包括写入权限。** 建议先授权一个可信网站。页面没有工具时会明确返回结果，不会改用截屏、DOM 自动化或任意 JavaScript 执行。
 
@@ -73,7 +75,7 @@ claude plugin install agent-tabset@agent-tabset
 **Web 版**：独立安装的 CLI 版本可能低于桌面版，先用 `dsh --version` 检查。在下载目录执行以下命令，文件名中的版本号以实际下载的版本为准。
 
 ```sh
-dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.5.tgz"
+dsh plugin --profile web add "$PWD/agent-tabset-dsh-v0.2.6.tgz"
 dsh web
 ```
 
